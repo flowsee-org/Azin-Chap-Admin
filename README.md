@@ -4,7 +4,7 @@ Standalone admin panel for the Azin Chap Alborz website. It shares the same
 PostgreSQL database (and Prisma schema) as the public site repository
 (`flowsee-org/Azin-Chap-newui`), but is built and deployed independently.
 
-- Panel URL: `/admin`
+- Panel URL: `/admin` (production: https://azin-chap-panel.vercel.app/admin)
 - Login: `/admin/login`
 - Health/session check: `/api/admin/session`
 
@@ -45,5 +45,6 @@ curl -X POST http://localhost:3030/api/admin/bootstrap \
 
 ## Deployment
 
-Deployed on Vercel as the `azin-chap-admin` project. The build command runs
-`prisma generate`, applies pending migrations on Vercel, and builds Next.js.
+Deployed on Vercel as the `azin-chap-admin` project at
+https://azin-chap-panel.vercel.app. The build command runs `prisma generate`,
+applies pending migrations on Vercel, and builds Next.js.
