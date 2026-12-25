@@ -265,6 +265,7 @@ function ArrayEditor({
   richTextDir?: 'rtl' | 'ltr';
   stepRichTextDir?: 'rtl' | 'ltr';
 }) {
+  const [pendingDelete, setPendingDelete] = useState<number | null>(null);
   const primitive = isPrimitiveList(value);
   if (primitive) {
     return (
@@ -313,17 +314,37 @@ function ArrayEditor({
               >
                 <ChevronDown size={14} />
               </button>
-              <button
-                type="button"
-                title="حذف مورد"
-                onClick={() => {
-                  if (!window.confirm('این مورد حذف شود؟')) return;
-                  onChange(value.filter((_, itemIndex) => itemIndex !== index));
-                }}
-                className="rounded-md p-1.5 text-red-600 dark:text-red-400 hover:bg-red-500/10"
-              >
-                <Trash2 size={14} />
-              </button>
+              {pendingDelete === index ? (
+                <span className="inline-flex items-center gap-1 text-[11px] text-gray-500 dark:text-gray-400">
+                  حذف شود؟
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingDelete(null);
+                      onChange(value.filter((_, itemIndex) => itemIndex !== index));
+                    }}
+                    className="rounded-md bg-red-600 px-1.5 py-1 font-medium text-white hover:bg-red-500"
+                  >
+                    بله
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPendingDelete(null)}
+                    className="rounded-md px-1.5 py-1 hover:bg-gray-100 dark:hover:bg-white/5"
+                  >
+                    نه
+                  </button>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  title="حذف مورد"
+                  onClick={() => setPendingDelete(index)}
+                  className="rounded-md p-1.5 text-red-600 dark:text-red-400 hover:bg-red-500/10"
+                >
+                  <Trash2 size={14} />
+                </button>
+              )}
             </div>
           </div>
           <ValueEditor

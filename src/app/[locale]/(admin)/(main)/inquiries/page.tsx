@@ -1,327 +1,464 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Archive, Check, FileText, Inbox, LoaderCircle, LogOut, Mail, Phone, RefreshCw, Search, X } from 'lucide-react';
+import {
+  Archive, Check, Eye, FileText, Inbox, Mail, Phone, RefreshCw, Save,
+} from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components/ui/table';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Textarea } from '@/components/ui/textarea';
 import { BASE_PATH, resolveAssetUrl } from '@/lib/assets';
-import { Input } from '@/components/ui/input';
-
-const STATUSES = ['NEW', 'REVIEWED', 'CONTACTED', 'CLOSED', 'SPAM'] as const;
-const STATUS_META: Record<string, { label: string; className: string; dot: string }> = {
-  NEW: { label: 'جدید', className: 'bg-sky-500/10 text-sky-400', dot: 'bg-sky-500' },
-  REVIEWED: { label: 'بررسی‌شده', className: 'bg-amber-500/10 text-amber-400', dot: 'bg-amber-500' },
-  CONTACTED: { label: 'تماس گرفته شد', className: 'bg-emerald-500/10 text-emerald-400', dot: 'bg-emerald-500' },
-  CLOSED: { label: 'بسته‌شده', className: 'bg-slate-100 text-gray-500 dark:text-slate-600', dot: 'bg-slate-400' },
-  SPAM: { label: 'هرزنامه', className: 'bg-rose-500/10 text-rose-400', dot: 'bg-rose-500' },
-};
+import { INQUIRY_STATUS_LABEL, faNumber, formatDateTimeFa } from '@/lib/admin-format';
+import {
+  ConfirmDialog,
+  EmptyBlock,
+  LoadingBlock,
+  Notice,
+  PageHeader,
+  RowActions,
+  SearchInput,
+  TableCard,
+  tableCellClass,
+  tableHeadClass,
+  tableRowClass,
+} from '@/components/admin/AdminKit';
 
 type Inquiry = Record<string, any>;
 
+const STATUSES = ['NEW', 'REVIEWED', 'CONTACTED', 'CLOSED', 'SPAM'] as const;
+type StatusKey = (typeof STATUSES)[number];
+
+const STATUS_META: Record<StatusKey, { badge: 'info' | 'warning' | 'success' | 'gray' | 'error'; cardClass: string }> = {
+  NEW: { badge: 'info', cardClass: 'ring-brand-500/40 bg-brand-50/60 dark:bg-brand-500/10' },
+  REVIEWED: { badge: 'warning', cardClass: 'ring-amber-400/60 bg-amber-50/60 dark:bg-amber-500/10' },
+  CONTACTED: { badge: 'success', cardClass: 'ring-emerald-400/60 bg-emerald-50/60 dark:bg-emerald-500/10' },
+  CLOSED: { badge: 'gray', cardClass: 'ring-gray-400/60 bg-gray-100 dark:bg-white/10' },
+  SPAM: { badge: 'error', cardClass: 'ring-red-400/60 bg-red-50/60 dark:bg-red-500/10' },
+};
+
+const SOURCE_LABELS: Record<string, string> = {
+  QUOTE_MODAL: 'فرم استعلام سریع',
+  CONTACT_PAGE: 'صفحه تماس',
+  HOME_CONTACT: 'فرم صفحه اصلی',
+};
+
+const sourceLabel = (source?: string) => (source ? SOURCE_LABELS[source] || source : '—');
+
 export default function InquiriesPage() {
   const [items, setItems] = useState<Inquiry[]>([]);
-  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [apiCounts, setApiCounts] = useState<Record<string, number>>({});
   const [totalCount, setTotalCount] = useState(0);
   const [filter, setFilter] = useState<string>('ALL');
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [selected, setSelected] = useState<Inquiry | null>(null);
   const [notes, setNotes] = useState('');
+  const [archiveTarget, setArchiveTarget] = useState<Inquiry | null>(null);
+  const [archiving, setArchiving] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (silent = false) => {
+    if (silent) setRefreshing(true);
+    else setLoading(true);
     try {
       const res = await fetch(`${BASE_PATH}/api/admin/inquiries`, { cache: 'no-store' });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || 'دریافت درخواست‌ها انجام نشد.');
       setItems(data.items || []);
-      setCounts(data.counts || {});
-      setTotalCount(data.totalCount || 0);
-    } catch {
-      setError('دریافت درخواست‌ها انجام نشد.');
+      setApiCounts(data.counts || {});
+      setTotalCount(Number(data.totalCount || 0));
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : 'دریافت درخواست‌ها انجام نشد.');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(''), 5000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
-  const update = async (id: string, patch: Record<string, unknown>) => {
+  const counts = useMemo(() => {
+    if (items.length === 0) return apiCounts;
+    const next: Record<string, number> = {};
+    for (const item of items) next[item.status] = (next[item.status] || 0) + 1;
+    return next;
+  }, [items, apiCounts]);
+
+  const update = async (id: string, patch: Record<string, unknown>, successMessage = 'درخواست به‌روزرسانی شد.') => {
     setBusyId(id);
+    setError('');
     try {
       const res = await fetch(`${BASE_PATH}/api/admin/inquiries`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, ...patch }),
       });
-      if (!res.ok) throw new Error('به‌روزرسانی انجام نشد.');
-      const data = await res.json();
-      setItems((current) => current.map((item) => item.id === id ? { ...item, ...data.item } : item));
-      setSelected((current) => (current && current.id === id ? { ...current, ...data.item } : current));
-      setNotice('درخواست به‌روزرسانی شد.');
-    } catch {
-      setError('به‌روزرسانی انجام نشد.');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || 'به‌روزرسانی درخواست انجام نشد.');
+      const updated = data.item || {};
+      setItems((current) => current.map((item) => (item.id === id ? { ...item, ...updated } : item)));
+      setSelected((current) => (current && current.id === id ? { ...current, ...updated } : current));
+      setNotice(successMessage);
+      return true;
+    } catch (updateError) {
+      setError(updateError instanceof Error ? updateError.message : 'به‌روزرسانی درخواست انجام نشد.');
+      return false;
     } finally {
       setBusyId('');
     }
   };
 
-  const archive = async (item: Inquiry) => {
-    if (!window.confirm('بایگانی شود؟')) return;
-    setBusyId(item.id);
+  const openDetail = (item: Inquiry) => {
+    setSelected(item);
+    setNotes(item.internalNotes || '');
+    setError('');
+  };
+
+  const saveNotes = async () => {
+    if (!selected) return;
+    await update(selected.id, { internalNotes: notes }, 'یادداشت داخلی ذخیره شد.');
+  };
+
+  const confirmArchive = async () => {
+    if (!archiveTarget) return;
+    setArchiving(true);
+    setError('');
     try {
       const res = await fetch(`${BASE_PATH}/api/admin/inquiries`, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: item.id }),
+        body: JSON.stringify({ id: archiveTarget.id }),
       });
-      if (!res.ok) throw new Error('بایگانی انجام نشد.');
-      setItems((current) => current.map((entry) => entry.id === item.id ? { ...entry, status: 'CLOSED' } : entry));
-      setNotice('درخواست بایگانی شد.');
-    } catch {
-      setError('بایگانی انجام نشد.');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || 'بایگانی درخواست انجام نشد.');
+      const id = archiveTarget.id;
+      setItems((current) => current.map((entry) => (entry.id === id ? { ...entry, status: 'CLOSED' } : entry)));
+      setSelected((current) => (current && current.id === id ? { ...current, status: 'CLOSED' } : current));
+      setArchiveTarget(null);
+      setNotice('درخواست بایگانی شد و در وضعیت «بسته‌شده» قرار گرفت.');
+    } catch (archiveError) {
+      setError(archiveError instanceof Error ? archiveError.message : 'بایگانی درخواست انجام نشد.');
+      setArchiveTarget(null);
     } finally {
-      setBusyId('');
+      setArchiving(false);
     }
-  };
-
-  const formatDate = (value: string) => {
-    try { return new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)); } catch { return value; }
   };
 
   const filtered = useMemo(() => items.filter((item) => {
     if (filter !== 'ALL' && item.status !== filter) return false;
     if (!query.trim()) return true;
-    const haystack = `${item.trackingCode} ${item.fullName} ${item.phoneNumber} ${item.email || ''} ${item.message}`.toLowerCase();
+    const haystack = `${item.trackingCode || ''} ${item.fullName || ''} ${item.phoneNumber || ''} ${item.email || ''} ${item.message || ''}`.toLowerCase();
     return haystack.includes(query.trim().toLowerCase());
   }), [items, filter, query]);
 
-  const logout = async () => {
-    await fetch(`${BASE_PATH}/api/admin/logout`, { method: 'POST' });
-    window.location.replace(`${BASE_PATH}/admin/login`);
-  };
+  const statCards = [
+    { key: 'ALL', label: 'همه درخواست‌ها', value: totalCount || items.length, badge: null },
+    ...STATUSES.map((status) => ({
+      key: status,
+      label: INQUIRY_STATUS_LABEL[status],
+      value: counts[status] || 0,
+      badge: STATUS_META[status].badge,
+    })),
+  ];
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-gray-800 dark:text-white/90">صندوق درخواست‌های استعلام</h1>
-          <p className="text-gray-500 dark:text-slate-400">همه درخواست‌های ثبت‌شده از فرم‌های وب‌سایت در این بخش نگهداری می‌شوند.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button onClick={logout} variant="outline" className="w-auto">
-            <LogOut size={16} /> خروج
+      <PageHeader
+        title="درخواست‌های استعلام"
+        description="همه درخواست‌های ثبت‌شده از فرم‌های وب‌سایت را بررسی، پیگیری و بایگانی کنید."
+        icon={<Inbox className="size-6" />}
+        actions={
+          <Button type="button" variant="outline" onClick={() => void load(true)} disabled={loading || refreshing}>
+            <RefreshCw className={refreshing ? 'animate-spin' : ''} /> به‌روزرسانی
           </Button>
-        </div>
+        }
+      />
+
+      {notice ? <Notice type="success" onClose={() => setNotice('')}>{notice}</Notice> : null}
+      {error ? <Notice type="error" onClose={() => setError('')}>{error}</Notice> : null}
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        {statCards.map((card) => {
+          const active = filter === card.key;
+          return (
+            <button
+              key={card.key}
+              type="button"
+              onClick={() => setFilter(card.key)}
+              className={`rounded-2xl border border-gray-200 bg-white p-4 text-start transition-all dark:border-gray-800 dark:bg-white/3 ${
+                active
+                  ? `ring-2 ${card.key !== 'ALL' ? STATUS_META[card.key as StatusKey].cardClass : 'ring-brand-500/40 bg-brand-50/60 dark:bg-brand-500/10'}`
+                  : 'hover:border-brand-300 hover:bg-gray-50 dark:hover:border-brand-500/40 dark:hover:bg-white/5'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-gray-500 dark:text-gray-400">{card.label}</span>
+                {card.badge ? <Badge color={card.badge} size="sm">{faNumber(card.value)}</Badge> : null}
+              </div>
+              <div className="mt-1.5 text-2xl font-bold text-gray-800 dark:text-white/90">{faNumber(card.value)}</div>
+            </button>
+          );
+        })}
       </div>
 
-      {notice && (
-        <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-4 py-3 text-sm text-emerald-400 flex items-center justify-between">
-          <span>{notice}</span>
-          <button onClick={() => setNotice('')} className="text-emerald-400 hover:text-emerald-300"><X size={16} /></button>
-        </div>
-      )}
-      {error && (
-        <div className="rounded-lg border border-red-500/20 bg-red-500/5 px-4 py-3 text-sm text-red-600 dark:text-red-400">{error}</div>
-      )}
-
-      <div className="flex items-center justify-between gap-3">
-        <button onClick={() => void load()} disabled={loading} className="text-xs font-bold text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-white/90 transition-colors px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-white/3">
-          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> به‌روزرسانی
-        </button>
-        <div className="flex items-center gap-2">
-          <select value={filter} onChange={(e) => setFilter(e.target.value)} className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-white/3 px-3 py-2 text-sm text-gray-600 dark:text-slate-300 focus:border-brand-300 dark:focus:border-brand-500/40 focus:outline-none">
-            <option value="ALL">همه درخواست‌ها ({totalCount})</option>
-            {STATUSES.map((status) => (
-              <option key={status} value={status}>{STATUS_META[status].label} ({counts[status] || 0})</option>
-            ))}
-          </select>
-          <div className="relative w-full sm:w-full sm:max-w-xs">
-            <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-slate-500" />
-            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="جستجو..." className="pl-10" />
-          </div>
-        </div>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <button className="rounded-2xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-white/3 p-4 text-right transition-colors hover:border-brand-500/50">
-          <div className="text-xs font-medium text-gray-500 dark:text-slate-400">همه درخواست‌ها</div>
-          <div className="mt-1 text-2xl font-black text-gray-800 dark:text-white/90">{totalCount}</div>
-        </button>
-        {STATUSES.map((status) => (
-          <button
-            key={status}
-            onClick={() => setFilter(status)}
-            className={cn(
-              'rounded-2xl border p-4 text-right transition-colors',
-              filter === status
-                ? `border-brand-500/40 bg-brand-50 dark:bg-brand-500/5 ${STATUS_META[status].className}`
-                : 'border-gray-300 dark:border-gray-700 bg-white dark:bg-white/3 hover:bg-gray-50 dark:hover:bg-gray-100 dark:hover:bg-gray-100 dark:bg-slate-800/50'
-            )}
-          >
-            <div className="text-xs font-medium text-gray-500 dark:text-slate-400">{STATUS_META[status].label}</div>
-            <div className="mt-1 text-2xl font-black text-gray-800 dark:text-white/90">{counts[status] || 0}</div>
-          </button>
-        ))}
-      </div>
-
-      <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-white/3 shadow-sm overflow-hidden">
-        <div className="border-b border-gray-200 dark:border-gray-800 p-4">
-          <div className="text-xs text-gray-500 dark:text-slate-400">{filtered.length} درخواست نمایش داده می‌شود</div>
+      <TableCard>
+        <div className="flex flex-col gap-4 border-b border-gray-200 p-4 lg:flex-row lg:items-center lg:justify-between dark:border-gray-800">
+          <Tabs value={filter} onValueChange={setFilter} className="w-full lg:w-auto">
+            <TabsList variant="line" className="flex-wrap">
+              <TabsTrigger value="ALL">همه</TabsTrigger>
+              {STATUSES.map((status) => (
+                <TabsTrigger key={status} value={status}>
+                  {INQUIRY_STATUS_LABEL[status]}
+                  <span className="ms-1.5 rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-500 dark:bg-white/10 dark:text-gray-400">
+                    {faNumber(counts[status] || 0)}
+                  </span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+          <SearchInput
+            value={query}
+            onChange={setQuery}
+            placeholder="جست‌وجو در کد پیگیری، نام، تلفن یا پیام…"
+            className="sm:max-w-sm"
+          />
         </div>
 
         {loading ? (
-          <div className="h-64 flex items-center justify-center"><LoaderCircle className="h-8 w-8 animate-spin text-brand-600 dark:text-brand-400" /></div>
+          <LoadingBlock label="در حال بارگذاری درخواست‌ها…" />
         ) : filtered.length === 0 ? (
-          <div className="h-64 flex flex-col items-center justify-center text-gray-400 dark:text-slate-500">
-            <Inbox size={32} className="mb-3 opacity-50" />
-            <p>درخواستی پیدا نشد</p>
-          </div>
+          <EmptyBlock
+            icon={<Inbox className="size-6" />}
+            title="درخواستی پیدا نشد"
+            description={query || filter !== 'ALL' ? 'فیلتر یا عبارت جست‌وجو را تغییر دهید.' : 'هنوز درخواستی از وب‌سایت ثبت نشده است.'}
+          />
         ) : (
-          <div className="divide-y divide-gray-200 dark:divide-gray-800">
-            {filtered.map((item) => {
-              const meta = STATUS_META[item.status] || STATUS_META.NEW;
-              return (
-                <div key={item.id} className="p-4 flex items-center gap-4 hover:bg-gray-50 dark:hover:bg-gray-100 dark:hover:bg-gray-100 dark:bg-slate-800/50 transition-colors">
-                  <button onClick={() => { setSelected(item); setNotes(item.internalNotes || ''); }} className="flex-1 text-right min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${meta.className}`}>
-                        <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
-                        {meta.label}
-                      </span>
-                      <span className="font-mono text-[11px] text-gray-500 dark:text-slate-400" dir="ltr">{item.trackingCode}</span>
-                      <span className="text-[11px] text-gray-500 dark:text-slate-400">{formatDate(item.submittedAt)}</span>
-                    </div>
-                    <p className="mt-1.5 truncate text-sm font-bold text-gray-700 dark:text-slate-200">{item.fullName}</p>
-                    <p className="mt-0.5 truncate text-[11px] text-gray-400 dark:text-slate-500" dir="ltr">{item.phoneNumber}{item.email ? ` · ${item.email}` : ''}</p>
-                  </button>
-                  <div className="flex items-center gap-2">
-                    <select
-                      value={item.status}
-                      disabled={busyId === item.id}
-                      onChange={(e) => void update(item.id, { status: e.target.value })}
-                      className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-white/3 px-2.5 py-2 text-xs font-bold text-gray-500 dark:text-slate-600"
-                    >
-                      {STATUSES.map((status) => (
-                        <option key={status} value={status}>{STATUS_META[status].label}</option>
-                      ))}
-                    </select>
-                    <button onClick={() => archive(item)} disabled={busyId === item.id} className="h-9 w-9 rounded-lg border border-gray-300 dark:border-gray-700 text-gray-500 dark:text-slate-400 hover:border-brand-500/30 hover:bg-brand-50 dark:bg-brand-500/5 hover:text-brand-600 dark:text-brand-400 transition-colors" aria-label="بایگانی">
-                      <Archive size={15} />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+          <div className="overflow-x-auto">
+            <Table className="w-full">
+              <TableHeader>
+                <TableRow className="bg-gray-50 dark:bg-white/3">
+                  <TableCell isHeader className={tableHeadClass}>وضعیت</TableCell>
+                  <TableCell isHeader className={tableHeadClass}>کد پیگیری</TableCell>
+                  <TableCell isHeader className={tableHeadClass}>مشتری</TableCell>
+                  <TableCell isHeader className={tableHeadClass}>منبع</TableCell>
+                  <TableCell isHeader className={tableHeadClass}>تاریخ ثبت</TableCell>
+                  <TableCell isHeader className={`${tableHeadClass} w-16`}>عملیات</TableCell>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filtered.map((item) => {
+                  const meta = STATUS_META[(item.status as StatusKey) || 'NEW'] || STATUS_META.NEW;
+                  return (
+                    <TableRow key={item.id} className={tableRowClass}>
+                      <TableCell className={tableCellClass}>
+                        <Badge color={meta.badge} size="sm">{INQUIRY_STATUS_LABEL[item.status] || item.status}</Badge>
+                      </TableCell>
+                      <TableCell className={tableCellClass}>
+                        <button
+                          type="button"
+                          onClick={() => openDetail(item)}
+                          className="font-mono text-xs text-brand-600 hover:underline dark:text-brand-400"
+                          dir="ltr"
+                        >
+                          {item.trackingCode}
+                        </button>
+                      </TableCell>
+                      <TableCell className={tableCellClass}>
+                        <button type="button" onClick={() => openDetail(item)} className="block text-start">
+                          <span className="block font-medium text-gray-800 hover:text-brand-600 dark:text-white/90 dark:hover:text-brand-400">{item.fullName}</span>
+                          <span className="mt-0.5 block text-xs text-gray-400" dir="ltr">
+                            {item.phoneNumber}{item.email ? ` · ${item.email}` : ''}
+                          </span>
+                        </button>
+                      </TableCell>
+                      <TableCell className={tableCellClass}>{sourceLabel(item.source)}</TableCell>
+                      <TableCell className={tableCellClass}>{formatDateTimeFa(item.submittedAt)}</TableCell>
+                      <TableCell className={tableCellClass}>
+                        <RowActions
+                          onDelete={item.status === 'CLOSED' ? undefined : () => setArchiveTarget(item)}
+                          deleteLabel="بایگانی"
+                          extra={
+                            <button
+                              type="button"
+                              onClick={() => openDetail(item)}
+                              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5"
+                            >
+                              <Eye className="size-4" /> مشاهده جزئیات
+                            </button>
+                          }
+                        />
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
           </div>
         )}
-      </div>
+        <div className="border-t border-gray-100 px-4 py-3 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400">
+          {faNumber(filtered.length)} درخواست از {faNumber(totalCount || items.length)} درخواست نمایش داده می‌شود
+        </div>
+      </TableCard>
 
-      {selected && (
-        <div
-          onClick={(e) => { if (e.target === e.currentTarget) setSelected(null); }}
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-start justify-center overflow-y-auto p-3 sm:p-6" role="dialog" aria-modal="true"
-        >
-          <div className="my-auto w-full max-w-2xl overflow-hidden rounded-2xl bg-white dark:bg-white/3 border border-gray-200 dark:border-gray-800 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between border-b border-gray-200 dark:border-gray-800 p-5 sm:p-7">
-              <div>
-                <h2 className="font-bold text-gray-800 dark:text-white/90">جزئیات درخواست استعلام</h2>
-                <p className="mt-1 font-mono text-[11px] text-gray-500 dark:text-slate-400" dir="ltr">{selected.trackingCode}</p>
-              </div>
-              <button type="button" onClick={() => setSelected(null)} className="text-gray-500 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white/90"><X size={18} /></button>
-            </div>
-            <div className="max-h-[72vh] overflow-y-auto p-5 sm:p-7">
+      <Dialog open={Boolean(selected)} onOpenChange={(next) => { if (!next) setSelected(null); }}>
+        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
+          {selected ? (
+            <>
+              <DialogHeader>
+                <DialogTitle className="flex flex-wrap items-center gap-2">
+                  جزئیات درخواست استعلام
+                  <Badge color={(STATUS_META[(selected.status as StatusKey) || 'NEW'] || STATUS_META.NEW).badge} size="sm">
+                    {INQUIRY_STATUS_LABEL[selected.status] || selected.status}
+                  </Badge>
+                </DialogTitle>
+                <DialogDescription>
+                  کد پیگیری: <span className="font-mono" dir="ltr">{selected.trackingCode}</span>
+                </DialogDescription>
+              </DialogHeader>
+
               <div className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-white/3 p-3.5">
-                  <div className="text-[11px] text-gray-500 dark:text-slate-400">نام</div>
-                  <div className="mt-1 text-sm font-bold text-gray-800 dark:text-white/90">{selected.fullName}</div>
+                <div className="rounded-xl border border-gray-200 p-3.5 dark:border-gray-800">
+                  <div className="text-xs text-gray-500 dark:text-gray-400">نام مشتری</div>
+                  <div className="mt-1 text-sm font-medium text-gray-800 dark:text-white/90">{selected.fullName}</div>
                 </div>
-                <div className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-white/3 p-3.5">
-                  <div className="text-[11px] text-gray-500 dark:text-slate-400">تلفن</div>
-                  <a href={`tel:${selected.phoneNumber}`} className="mt-1 inline-flex items-center gap-1.5 text-sm font-bold text-brand-600 dark:text-brand-400" dir="ltr"><Phone size={13} />{selected.phoneNumber}</a>
+                <div className="rounded-xl border border-gray-200 p-3.5 dark:border-gray-800">
+                  <div className="text-xs text-gray-500 dark:text-gray-400">تلفن</div>
+                  <a href={`tel:${selected.phoneNumber}`} className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-brand-600 hover:underline dark:text-brand-400" dir="ltr">
+                    <Phone className="size-3.5" /> {selected.phoneNumber}
+                  </a>
                 </div>
-                <div className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-white/3 p-3.5">
-                  <div className="text-[11px] text-gray-500 dark:text-slate-400">ایمیل</div>
+                <div className="rounded-xl border border-gray-200 p-3.5 dark:border-gray-800">
+                  <div className="text-xs text-gray-500 dark:text-gray-400">ایمیل</div>
                   {selected.email ? (
-                    <a href={`mailto:${selected.email}`} className="mt-1 inline-flex items-center gap-1.5 text-sm font-bold text-brand-600 dark:text-brand-400" dir="ltr"><Mail size={13} />{selected.email}</a>
+                    <a href={`mailto:${selected.email}`} className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-brand-600 hover:underline dark:text-brand-400" dir="ltr">
+                      <Mail className="size-3.5" /> {selected.email}
+                    </a>
                   ) : (
-                    <div className="mt-1 text-sm font-bold text-gray-400 dark:text-slate-500">—</div>
+                    <div className="mt-1 text-sm text-gray-400">—</div>
                   )}
                 </div>
-                <div className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-white/3 p-3.5">
-                  <div className="text-[11px] text-gray-500 dark:text-slate-400">منبع</div>
-                  <div className="mt-1 text-sm font-bold text-gray-800 dark:text-white/90">{itemSourceLabel(selected.source) || selected.source}</div>
-                </div>
-                <div className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-white/3 p-3.5">
-                  <div className="text-[11px] text-gray-500 dark:text-slate-400">تاریخ ثبت</div>
-                  <div className="mt-1 text-sm font-bold text-gray-800 dark:text-white/90">{formatDate(selected.submittedAt)}</div>
+                <div className="rounded-xl border border-gray-200 p-3.5 dark:border-gray-800">
+                  <div className="text-xs text-gray-500 dark:text-gray-400">منبع و تاریخ ثبت</div>
+                  <div className="mt-1 text-sm font-medium text-gray-800 dark:text-white/90">{sourceLabel(selected.source)}</div>
+                  <div className="mt-0.5 text-xs text-gray-400">{formatDateTimeFa(selected.submittedAt)}</div>
                 </div>
               </div>
 
-              <div className="mt-4 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-white/3 p-4">
-                <div className="mb-2 text-[11px] font-bold text-gray-500 dark:text-slate-400">متن پیام مشتری</div>
-                <p className="whitespace-pre-wrap text-sm leading-7 text-gray-600 dark:text-slate-300">{selected.message}</p>
+              <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+                <div className="mb-2 text-xs font-semibold text-gray-500 dark:text-gray-400">متن پیام مشتری</div>
+                <p className="whitespace-pre-wrap text-sm leading-7 text-gray-700 dark:text-gray-300">{selected.message || '—'}</p>
               </div>
 
-              {selected.attachments && selected.attachments.length > 0 && (
-                <div className="mt-4 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-white/3 p-4">
-                  <div className="mb-2 text-[11px] font-bold text-gray-500 dark:text-slate-400">فایل‌های ضمیمه</div>
+              {Array.isArray(selected.attachments) && selected.attachments.length > 0 ? (
+                <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+                  <div className="mb-2 text-xs font-semibold text-gray-500 dark:text-gray-400">فایل‌های ضمیمه</div>
                   <div className="flex flex-wrap gap-2">
-                    {selected.attachments.map((attachment: any) => attachment.media?.publicUrl ? (
-                      <a key={attachment.id} href={attachment.media.publicUrl} target="_blank" rel="noreferrer" className="flex max-w-full items-center gap-3 rounded-lg border border-gray-300 dark:border-gray-700 p-2.5 text-xs font-bold text-brand-600 dark:text-brand-400 hover:border-brand-500/40">
+                    {selected.attachments.map((attachment: any) => (attachment.media?.publicUrl ? (
+                      <a
+                        key={attachment.id}
+                        href={resolveAssetUrl(attachment.media.publicUrl)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex max-w-full items-center gap-3 rounded-xl border border-gray-200 p-2.5 text-xs font-medium text-brand-600 transition-colors hover:border-brand-400 dark:border-gray-800 dark:text-brand-400"
+                      >
                         {attachment.media.mimeType?.startsWith('image/') ? (
-                          <img src={resolveAssetUrl(attachment.media.publicUrl)} alt={attachment.media.originalName || 'فایل ضمیمه'} className="h-14 w-16 rounded-lg bg-gray-100 dark:bg-slate-900 object-contain" />
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={resolveAssetUrl(attachment.media.publicUrl)}
+                            alt={attachment.media.originalName || 'فایل ضمیمه'}
+                            className="h-14 w-16 rounded-lg bg-gray-100 object-contain dark:bg-white/5"
+                          />
                         ) : (
-                          <span className="grid h-14 w-16 shrink-0 place-items-center rounded-lg bg-gray-100 dark:bg-slate-900 text-gray-500 dark:text-slate-600"><FileText size={20} /></span>
+                          <span className="grid h-14 w-16 shrink-0 place-items-center rounded-lg bg-gray-100 text-gray-500 dark:bg-white/5 dark:text-gray-400">
+                            <FileText className="size-5" />
+                          </span>
                         )}
                         <span className="min-w-0">
-                          <span className="block truncate">{attachment.media.originalName || 'مشاهده فایل'}</span>
-                          <span className="mt-1 block text-[10px] font-normal text-gray-400 dark:text-slate-500">{attachment.media.mimeType || 'فایل ضمیمه'}</span>
+                          <span className="block max-w-44 truncate">{attachment.media.originalName || 'مشاهده فایل'}</span>
+                          <span className="mt-1 block text-[10px] font-normal text-gray-400" dir="ltr">{attachment.media.mimeType || 'فایل ضمیمه'}</span>
                         </span>
                       </a>
-                    ) : null)}
+                    ) : null))}
                   </div>
                 </div>
-              )}
+              ) : null}
 
-              <div className="mt-4 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-white/3 p-4">
-                <div className="mb-2 text-[11px] font-bold text-gray-500 dark:text-slate-400">وضعیت درخواست</div>
+              <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+                <div className="mb-2 text-xs font-semibold text-gray-500 dark:text-gray-400">وضعیت پیگیری</div>
                 <div className="flex flex-wrap gap-2">
                   {STATUSES.map((status) => (
-                    <button key={status} type="button" onClick={() => void update(selected.id, { status })} disabled={busyId === selected.id} className={`rounded-lg px-3 py-2 text-xs font-bold transition ${selected.status === status ? 'bg-brand-500 text-white' : 'bg-gray-100 dark:bg-slate-800 text-gray-500 dark:text-slate-600 hover:bg-gray-200 dark:hover:bg-slate-700'}`}>
-                      {STATUS_META[status].label}
-                    </button>
+                    <Button
+                      key={status}
+                      type="button"
+                      size="xs"
+                      variant={selected.status === status ? 'default' : 'outline'}
+                      disabled={busyId === selected.id}
+                      onClick={() => void update(selected.id, { status }, 'وضعیت درخواست به‌روزرسانی شد.')}
+                    >
+                      {INQUIRY_STATUS_LABEL[status]}
+                    </Button>
                   ))}
                 </div>
+                {selected.status !== 'CLOSED' ? (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    className="mt-3"
+                    disabled={busyId === selected.id}
+                    onClick={() => setArchiveTarget(selected)}
+                  >
+                    <Archive /> بایگانی درخواست
+                  </Button>
+                ) : null}
               </div>
 
-              <div className="mt-4 space-y-2">
-                <label className="block text-[11px] font-bold text-gray-500 dark:text-slate-400">یادداشت داخلی</label>
-                <textarea rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} className="w-full resize-y rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-white/3 px-3 py-3 text-sm leading-7 focus:border-brand-300 dark:focus:border-brand-500/40 focus:outline-none" />
-                <button type="button" onClick={async () => { await update(selected.id, { internalNotes: notes }); setSelected(null); }} disabled={busyId === selected.id} className="mt-2 inline-flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2.5 text-xs font-bold text-white disabled:opacity-60">
-                  {busyId === selected.id ? <LoaderCircle size={14} className="animate-spin" /> : <Check size={14} />} ذخیره یادداشت و بسته شدن
-                </button>
+              <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+                <label htmlFor="inquiry-notes" className="mb-2 block text-xs font-semibold text-gray-500 dark:text-gray-400">
+                  یادداشت داخلی
+                </label>
+                <Textarea
+                  id="inquiry-notes"
+                  rows={4}
+                  value={notes}
+                  onChange={(event) => setNotes(event.target.value)}
+                  placeholder="یادداشت‌های پیگیری تیم فروش یا پشتیبانی…"
+                />
+                <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+                  <Button type="button" variant="outline" onClick={() => setSelected(null)}>
+                    بستن
+                  </Button>
+                  <Button type="button" onClick={() => void saveNotes()} disabled={busyId === selected.id}>
+                    {busyId === selected.id ? null : <Save />} ذخیره یادداشت
+                  </Button>
+                </div>
               </div>
-            </div>
-          </div>
-        </div>
-      )}
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(archiveTarget)}
+        onOpenChange={(next) => { if (!next) setArchiveTarget(null); }}
+        title="بایگانی درخواست؟"
+        description={archiveTarget ? `درخواست «${archiveTarget.trackingCode}» بایگانی می‌شود و وضعیت آن به «بسته‌شده» تغییر می‌کند. رکورد حذف نمی‌شود و در بخش بسته‌شده‌ها قابل مشاهده است.` : undefined}
+        confirmLabel="بایگانی"
+        loading={archiving}
+        onConfirm={confirmArchive}
+      />
     </div>
   );
 }
-
-function cn(...classes: (string | boolean | undefined | null)[]) {
-  return classes.filter(Boolean).join(' ');
-}
-
-
-function itemSourceLabel(source: string) {
-  const labels: Record<string, string> = {
-    QUOTE_MODAL: 'فرم استعلام سریع',
-    CONTACT_PAGE: 'صفحه تماس',
-    HOME_CONTACT: 'فرم صفحه اصلی',
-  };
-  return labels[source] || source;
-}
-

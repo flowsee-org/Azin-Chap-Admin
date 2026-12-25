@@ -1,42 +1,79 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, FormEvent } from 'react';
-import { Plus, Search, Trash2, Pencil, LoaderCircle, FileText, BookOpen, Star } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { BASE_PATH } from '@/lib/assets';
-import { RichTextEditor } from '@/components/admin/RichTextEditor';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { BookOpen, FileText, Star } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { BASE_PATH, resolveAssetUrl } from '@/lib/assets';
+import { PUBLISH_STATUS_LABEL, PUBLISH_STATUS_OPTIONS, getLocalized, getText } from '@/lib/admin-format';
+import {
+  AddButton,
+  ConfirmDialog,
+  EmptyBlock,
+  FormDialog,
+  LoadingBlock,
+  Notice,
+  PageHeader,
+  RowActions,
+  SearchInput,
+  TableCard,
+  tableCellClass,
+  tableHeadClass,
+  tableRowClass,
+} from '@/components/admin/AdminKit';
+import {
+  FieldGrid,
+  FormSection,
+  SelectField,
+  SwitchField,
+  TextAreaField,
+  TextField,
+} from '@/components/admin/FormFields';
 import { MediaUploadField } from '@/components/admin/MediaUploadField';
+import { RichTextEditor } from '@/components/admin/RichTextEditor';
 
-type Article = Record<string, any>;
-
-const emptyArticle = {
-  titleFa: '', titleEn: '', slug: '', categoryFa: '', categoryEn: '',
-  excerptFa: '', excerptEn: '', contentFa: '', contentEn: '', authorName: '',
-  readingMinutes: 4, status: 'DRAFT', coverId: '', coverPreview: '',
-  tagsText: '', metaTitleFa: '', metaTitleEn: '', metaDescriptionFa: '', metaDescriptionEn: '',
-  featured: false, priority: 0,
+type ArticleForm = {
+  titleFa: string; titleEn: string; slug: string; categoryId: string;
+  excerptFa: string; excerptEn: string; contentFa: string; contentEn: string;
+  authorName: string; readingMinutes: string; status: string; featured: boolean;
+  priority: string; coverId: string; coverPreview: string; tagsText: string;
+  metaTitleFa: string; metaTitleEn: string; metaDescriptionFa: string; metaDescriptionEn: string;
 };
 
+const emptyForm = (): ArticleForm => ({
+  titleFa: '', titleEn: '', slug: '', categoryId: '',
+  excerptFa: '', excerptEn: '', contentFa: '', contentEn: '',
+  authorName: '', readingMinutes: '4', status: 'DRAFT', featured: false,
+  priority: '0', coverId: '', coverPreview: '', tagsText: '',
+  metaTitleFa: '', metaTitleEn: '', metaDescriptionFa: '', metaDescriptionEn: '',
+});
+
 export default function ArticlesPage() {
-  const [items, setItems] = useState<Article[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [items, setItems] = useState<any[]>([]);
+  const [categories, setCategories] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editing, setEditing] = useState<Article | null>(null);
-  const [form, setForm] = useState<Record<string, any>>(emptyArticle);
+  const [statusFilter, setStatusFilter] = useState('');
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<any | null>(null);
+  const [form, setForm] = useState<ArticleForm>(emptyForm);
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${BASE_PATH}/api/admin/content?type=articles`, { cache: 'no-store' });
-      const data = await res.json();
+      const response = await fetch(`${BASE_PATH}/api/admin/content?type=articles`, { cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data?.error || 'بارگذاری مقالات انجام نشد.');
       setItems(data.items || []);
-    } catch {
-      setError('بارگذاری مقالات ناموفق بود.');
+      setCategories(data.categories || []);
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : 'بارگذاری مقالات انجام نشد.');
     } finally {
       setLoading(false);
     }
@@ -44,346 +81,289 @@ export default function ArticlesPage() {
 
   useEffect(() => { void load(); }, [load]);
 
-  const filtered = useMemo(() => items.filter((a) => {
-    const fa = a.texts?.find((t: any) => t.locale === 'fa')?.title || '';
-    return `${fa} ${a.slug || ''}`.toLowerCase().includes(query.toLowerCase());
-  }), [items, query]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(''), 5000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
-  const closeModal = () => {
-    setModalOpen(false);
+  const filtered = useMemo(() => items.filter((item) => {
+    if (statusFilter && item.status !== statusFilter) return false;
+    if (!query.trim()) return true;
+    const haystack = `${getText(item.texts, 'title', 'fa')} ${getText(item.texts, 'title', 'en')} ${item.slug || ''}`.toLowerCase();
+    return haystack.includes(query.trim().toLowerCase());
+  }), [items, query, statusFilter]);
+
+  const categoryOptions = categories.map((category) => ({
+    value: category.id,
+    label: getText(category.texts, 'name', 'fa') || category.slug,
+  }));
+
+  const openCreate = () => {
     setEditing(null);
     setError('');
+    setForm(emptyForm());
+    setOpen(true);
   };
 
-  const showNew = () => {
-    setEditing(null);
-    setError('');
-    setForm({ ...emptyArticle });
-    setModalOpen(true);
-  };
-
-  const showEdit = (item: Article) => {
+  const openEdit = (item: any) => {
     setEditing(item);
     setError('');
-    const fa = item.texts?.find((t: any) => t.locale === 'fa') || {};
-    const en = item.texts?.find((t: any) => t.locale === 'en') || {};
+    const fa = getLocalized(item.texts, 'fa') || {};
+    const en = getLocalized(item.texts, 'en') || {};
     setForm({
       titleFa: fa.title || '', titleEn: en.title || '', slug: item.slug || '',
-      categoryFa: item.category?.texts?.find((t: any) => t.locale === 'fa')?.name || '',
-      categoryEn: item.category?.texts?.find((t: any) => t.locale === 'en')?.name || '',
+      categoryId: item.categoryId || '',
       excerptFa: fa.excerpt || '', excerptEn: en.excerpt || '',
       contentFa: fa.content || '', contentEn: en.content || '',
-      authorName: fa.authorName || '', readingMinutes: item.readingMinutes || 4,
-      status: item.status, coverId: item.coverId || '', coverPreview: item.cover?.publicUrl || '',
-      tagsText: item.tags?.map((t: any) => t.name).join(', ') || '',
+      authorName: fa.authorName || '', readingMinutes: String(item.readingMinutes ?? 4),
+      status: item.status || 'DRAFT', featured: Boolean(item.featured),
+      priority: String(item.priority ?? 0),
+      coverId: item.coverId || '', coverPreview: item.cover?.publicUrl || '',
+      tagsText: (item.tags || []).map((tag: any) => tag.name).join('، '),
       metaTitleFa: item.seo?.metaTitleFa || '', metaTitleEn: item.seo?.metaTitleEn || '',
       metaDescriptionFa: item.seo?.metaDescriptionFa || '', metaDescriptionEn: item.seo?.metaDescriptionEn || '',
-      featured: Boolean(item.featured), priority: Number(item.priority) || 0,
     });
-    setModalOpen(true);
+    setOpen(true);
   };
 
-  const save = async (e: FormEvent) => {
-    e.preventDefault();
+  const save = async () => {
+    if (!form.titleFa.trim()) { setError('عنوان فارسی مقاله الزامی است.'); return; }
+    if (!form.contentFa.trim()) { setError('متن کامل مقاله فارسی الزامی است.'); return; }
+    if ((form.titleEn.trim() || form.contentEn.trim()) && (!form.titleEn.trim() || !form.contentEn.trim())) {
+      setError('برای نسخه انگلیسی مقاله، عنوان و متن انگلیسی را کامل وارد کنید.');
+      return;
+    }
     setSaving(true);
     setError('');
     try {
-      const tags = String(form.tagsText || '')
-        .split(/[,،]/)
-        .map((tag) => tag.trim())
-        .filter(Boolean);
-      const payload: Record<string, any> = { ...form, tags, type: 'article', ...(editing ? { id: editing.id } : {}) };
-      delete payload.coverPreview;
-      delete payload.tagsText;
-      const res = await fetch(`${BASE_PATH}/api/admin/content`, {
+      const tags = form.tagsText.split(/[,،\n]/).map((tag) => tag.trim()).filter(Boolean);
+      const payload = {
+        type: 'article',
+        ...(editing ? { id: editing.id } : {}),
+        titleFa: form.titleFa, titleEn: form.titleEn, slug: form.slug,
+        categoryId: form.categoryId || null,
+        excerptFa: form.excerptFa, excerptEn: form.excerptEn,
+        contentFa: form.contentFa, contentEn: form.contentEn,
+        authorName: form.authorName,
+        readingMinutes: Number(form.readingMinutes) || 4,
+        status: form.status, featured: form.featured,
+        priority: Number(form.priority) || 0,
+        coverId: form.coverId, tags,
+        metaTitleFa: form.metaTitleFa, metaTitleEn: form.metaTitleEn,
+        metaDescriptionFa: form.metaDescriptionFa, metaDescriptionEn: form.metaDescriptionEn,
+      };
+      const response = await fetch(`${BASE_PATH}/api/admin/content`, {
         method: editing ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      const payloadResult = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(payloadResult.error || 'ذخیره انجام نشد.');
-      const wasEditing = Boolean(editing);
-      await load();
-      setModalOpen(false);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data?.error || 'ذخیره مقاله انجام نشد.');
+      setOpen(false);
       setEditing(null);
-      setNotice(wasEditing ? 'تغییرات مقاله ذخیره شد.' : 'مقاله جدید اضافه شد.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'ذخیره انجام نشد. لطفاً دوباره تلاش کنید.');
+      setNotice(editing ? 'تغییرات مقاله ذخیره شد.' : 'مقاله جدید اضافه شد.');
+      await load();
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'ذخیره مقاله انجام نشد.');
     } finally {
       setSaving(false);
     }
   };
 
-  const remove = async (item: Article) => {
-    if (!window.confirm('حذف شود؟')) return;
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await fetch(`${BASE_PATH}/api/admin/content`, {
+      const response = await fetch(`${BASE_PATH}/api/admin/content`, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'article', id: item.id }),
+        body: JSON.stringify({ type: 'article', id: deleteTarget.id }),
       });
-      setItems(items.filter((a) => a.id !== item.id));
-      setNotice('حذف شد.');
-    } catch {
-      setError('حذف انجام نشد.');
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data?.error || 'حذف مقاله انجام نشد.');
+      setDeleteTarget(null);
+      setNotice('مقاله حذف شد.');
+      await load();
+    } catch (deleteError) {
+      setError(deleteError instanceof Error ? deleteError.message : 'حذف مقاله انجام نشد.');
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
     }
   };
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-gray-800 dark:text-white/90">مدیریت مقالات</h1>
-          <p className="text-gray-500 dark:text-slate-400">مقالات فارسی و انگلیسی را مدیریت کنید.</p>
-        </div>
-        <Button onClick={showNew} className="w-auto">
-          <Plus size={18} /> افزودن مقاله
-        </Button>
-      </div>
+      <PageHeader
+        title="مقالات"
+        description="مقالات فارسی و انگلیسی، دسته‌بندی، تصویر شاخص، برچسب‌ها، اولویت نمایش و سئو را مدیریت کنید."
+        icon={<BookOpen className="size-6" />}
+        actions={<AddButton onClick={openCreate}>مقاله جدید</AddButton>}
+      />
 
-      {notice && (
-        <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-4 py-3 text-sm text-emerald-400 flex items-center justify-between">
-          <span>{notice}</span>
-          <button onClick={() => setNotice('')} className="text-emerald-400 hover:text-emerald-300"><X size={16} /></button>
-        </div>
-      )}
-      {error && !modalOpen && (
-        <div className="rounded-lg border border-red-500/20 bg-red-500/5 px-4 py-3 text-sm text-red-600 dark:text-red-400">{error}</div>
-      )}
+      {notice ? <Notice type="success" onClose={() => setNotice('')}>{notice}</Notice> : null}
+      {error && !open ? <Notice type="error" onClose={() => setError('')}>{error}</Notice> : null}
 
-      <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-white/3 shadow-sm overflow-hidden">
-        <div className="border-b border-gray-200 dark:border-gray-800 p-4">
-          <div className="relative">
-            <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-slate-500" />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="جستجو در مقالات..."
-              className="pl-10"
+      <TableCard>
+        <div className="flex flex-col gap-3 border-b border-gray-200 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-gray-800">
+          <SearchInput value={query} onChange={setQuery} placeholder="جست‌وجو در مقالات…" />
+          <div className="w-full sm:w-48">
+            <SelectField
+              value={statusFilter || 'ALL'}
+              onChange={(value) => setStatusFilter(value === 'ALL' ? '' : value)}
+              options={[{ value: 'ALL', label: 'همه وضعیت‌ها' }, ...PUBLISH_STATUS_OPTIONS]}
             />
           </div>
         </div>
 
         {loading ? (
-          <div className="h-64 flex items-center justify-center"><LoaderCircle className="h-8 w-8 animate-spin text-brand-600 dark:text-brand-400" /></div>
+          <LoadingBlock label="در حال بارگذاری مقالات…" />
         ) : filtered.length === 0 ? (
-          <div className="h-64 flex flex-col items-center justify-center text-gray-400 dark:text-slate-500">
-            <FileText size={32} className="mb-3 opacity-50" />
-            <p>مقاله‌ای پیدا نشد</p>
-          </div>
+          <EmptyBlock
+            icon={<FileText className="size-6" />}
+            title="مقاله‌ای پیدا نشد"
+            description={query || statusFilter ? 'فیلترها را تغییر دهید یا مقاله جدیدی اضافه کنید.' : 'هنوز مقاله‌ای ثبت نشده است.'}
+            action={<AddButton onClick={openCreate}>مقاله جدید</AddButton>}
+          />
         ) : (
-          <div className="divide-y divide-gray-200 dark:divide-gray-800">
-            {filtered.map((item) => {
-              const fa = item.texts?.find((t: any) => t.locale === 'fa');
-              return (
-                <div key={item.id} className="p-4 flex items-center gap-4 hover:bg-gray-50 dark:hover:bg-gray-100 dark:hover:bg-gray-100 dark:bg-slate-800/50 transition-colors">
-                  <div className="h-16 w-16 flex-shrink-0 rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-100 dark:bg-slate-900 flex items-center justify-center">
-                    <BookOpen size={24} className="text-gray-500 dark:text-slate-600" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-semibold text-gray-800 dark:text-white/90 truncate">{fa?.title || 'بدون عنوان'}</p>
-                    <p className="text-[11px] text-gray-500 dark:text-slate-400 truncate">{item.slug || '—'}</p>
-                  </div>
-                  {item.featured && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-brand-500/15 px-2 py-0.5 text-[10px] font-bold text-brand-600 dark:text-brand-400">
-                      <Star size={11} /> ویژه
-                    </span>
-                  )}
-                  {Number(item.priority) !== 0 && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2 py-0.5 text-[10px] font-bold text-sky-400">
-                      اولویت {Number(item.priority)}
-                    </span>
-                  )}
-                  <span className={cn(
-                    'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold',
-                    item.status === 'PUBLISHED' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-amber-500/10 text-amber-400'
-                  )}>
-                    {item.status === 'PUBLISHED' ? 'منتشر شده' : 'پیش‌نویس'}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button onClick={() => showEdit(item)} className="text-gray-500 dark:text-slate-400 hover:text-brand-600 dark:text-brand-400 transition-colors" title="ویرایش">
-                      <Pencil size={16} />
-                    </button>
-                    <button onClick={() => remove(item)} className="text-gray-500 dark:text-slate-400 hover:text-red-600 dark:text-red-400 transition-colors" title="حذف">
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+          <div className="overflow-x-auto">
+            <Table className="w-full">
+              <TableHeader>
+                <TableRow className="bg-gray-50 dark:bg-white/3">
+                  <TableCell isHeader className={tableHeadClass}>تصویر</TableCell>
+                  <TableCell isHeader className={tableHeadClass}>عنوان</TableCell>
+                  <TableCell isHeader className={tableHeadClass}>دسته‌بندی</TableCell>
+                  <TableCell isHeader className={tableHeadClass}>وضعیت</TableCell>
+                  <TableCell isHeader className={tableHeadClass}>اولویت</TableCell>
+                  <TableCell isHeader className={`${tableHeadClass} w-16`}>عملیات</TableCell>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filtered.map((item) => {
+                  const categoryFa = getText(item.category?.texts, 'name', 'fa');
+                  return (
+                    <TableRow key={item.id} className={tableRowClass}>
+                      <TableCell className={tableCellClass}>
+                        <div className="grid h-12 w-16 place-items-center overflow-hidden rounded-lg border border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-white/5">
+                          {item.cover?.publicUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={resolveAssetUrl(item.cover.publicUrl)} alt={getText(item.texts, 'title', 'fa')} className="h-full w-full object-cover" />
+                          ) : (
+                            <BookOpen className="size-5 text-gray-400" />
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell className={tableCellClass}>
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium text-gray-800 dark:text-white/90">{getText(item.texts, 'title', 'fa') || 'بدون عنوان'}</span>
+                          {item.featured ? <Star className="size-3.5 fill-amber-400 text-amber-400" /> : null}
+                        </div>
+                        <span className="mt-0.5 block text-xs text-gray-400" dir="ltr">{item.slug}</span>
+                      </TableCell>
+                      <TableCell className={tableCellClass}>{categoryFa || '—'}</TableCell>
+                      <TableCell className={tableCellClass}>
+                        <Badge color={item.status === 'PUBLISHED' ? 'success' : 'warning'} size="sm">
+                          {PUBLISH_STATUS_LABEL[item.status] || item.status}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className={tableCellClass}>{item.priority ?? 0}</TableCell>
+                      <TableCell className={tableCellClass}>
+                        <RowActions onEdit={() => openEdit(item)} onDelete={() => setDeleteTarget(item)} />
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
           </div>
         )}
-      </div>
+        {!loading && filtered.length > 0 ? (
+          <div className="border-t border-gray-100 px-4 py-3 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400">
+            {filtered.length.toLocaleString('fa-IR')} مقاله نمایش داده می‌شود.
+          </div>
+        ) : null}
+      </TableCard>
 
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={closeModal}>
-          <div className="bg-white dark:bg-white/3 rounded-2xl border border-gray-200 dark:border-gray-800 w-full max-w-3xl max-h-[90vh] overflow-y-auto p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-6">
-              <h2 className="text-xl font-black text-gray-800 dark:text-white/90">{editing ? 'ویرایش مقاله' : 'افزودن مقاله'}</h2>
-              <button onClick={closeModal} className="text-gray-500 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white/90"><X size={20} /></button>
-            </div>
-            <form onSubmit={save} className="space-y-5">
-              {error && (
-                <div className="rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-600 dark:text-red-400">{error}</div>
-              )}
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-sm font-medium text-gray-600 dark:text-slate-300 mb-1">عنوان فارسی *</label>
-                  <Input required value={form.titleFa} onChange={(e) => setForm({ ...form, titleFa: e.target.value })} />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-600 dark:text-slate-300 mb-1">عنوان انگلیسی</label>
-                  <Input dir="ltr" value={form.titleEn} onChange={(e) => setForm({ ...form, titleEn: e.target.value })} />
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-600 dark:text-slate-300 mb-1">لینک یکتا (Slug)</label>
-                <Input dir="ltr" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} />
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-sm font-medium text-gray-600 dark:text-slate-300 mb-1">دسته‌بندی فارسی</label>
-                  <Input value={form.categoryFa} onChange={(e) => setForm({ ...form, categoryFa: e.target.value })} />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-600 dark:text-slate-300 mb-1">Category (English)</label>
-                  <Input dir="ltr" value={form.categoryEn} onChange={(e) => setForm({ ...form, categoryEn: e.target.value })} />
-                </div>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-sm font-medium text-gray-600 dark:text-slate-300 mb-1">خلاصه (فارسی)</label>
-                  <textarea rows={3} className="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-white/3 px-3 py-2 text-sm focus:border-brand-300 dark:focus:border-brand-500/40 focus:outline-none" value={form.excerptFa} onChange={(e) => setForm({ ...form, excerptFa: e.target.value })} />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-600 dark:text-slate-300 mb-1">Excerpt (English)</label>
-                  <textarea dir="ltr" rows={3} className="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-white/3 px-3 py-2 text-sm focus:border-brand-300 dark:focus:border-brand-500/40 focus:outline-none" value={form.excerptEn} onChange={(e) => setForm({ ...form, excerptEn: e.target.value })} />
-                </div>
-              </div>
-              <div className="space-y-4">
-                <RichTextEditor
-                  label="متن کامل مقاله (فارسی)"
-                  value={form.contentFa}
-                  onChange={(html) => setForm((prev: Record<string, any>) => ({ ...prev, contentFa: html }))}
-                  dir="rtl"
-                  required
-                  placeholder="متن مقاله فارسی را اینجا بنویسید…"
-                />
-                <RichTextEditor
-                  label="Content (English)"
-                  value={form.contentEn}
-                  onChange={(html) => setForm((prev: Record<string, any>) => ({ ...prev, contentEn: html }))}
-                  dir="ltr"
-                  placeholder="Write the English article content here..."
-                />
-                <p className="text-[11px] leading-5 text-gray-400 dark:text-slate-500">
-                  برای انتشار نسخه انگلیسی، عنوان و متن انگلیسی را کامل وارد کنید؛ در غیر این صورت نسخه انگلیسی از متن فارسی استفاده می‌کند.
-                </p>
-              </div>
+      <FormDialog
+        open={open}
+        onOpenChange={(next) => { if (!next) { setOpen(false); setEditing(null); } }}
+        title={editing ? 'ویرایش مقاله' : 'افزودن مقاله'}
+        description="عنوان و متن فارسی الزامی است؛ نسخه انگلیسی در صورت تکمیل هر دو فیلد عنوان و متن ذخیره می‌شود."
+        onSubmit={save}
+        submitLabel={editing ? 'ذخیره تغییرات' : 'افزودن مقاله'}
+        saving={saving}
+        error={error}
+        size="xl"
+      >
+        <Tabs defaultValue="content" className="w-full">
+          <TabsList variant="line" className="mb-4 flex-wrap">
+            <TabsTrigger value="content">محتوای مقاله</TabsTrigger>
+            <TabsTrigger value="publish">انتشار و نمایش</TabsTrigger>
+            <TabsTrigger value="seo">سئو</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="content" className="space-y-4">
+            <FieldGrid cols={2}>
+              <TextField label="عنوان فارسی" required value={form.titleFa} onChange={(value) => setForm({ ...form, titleFa: value })} />
+              <TextField label="عنوان انگلیسی" dir="ltr" value={form.titleEn} onChange={(value) => setForm({ ...form, titleEn: value })} />
+              <TextField label="نامک (Slug)" dir="ltr" value={form.slug} onChange={(value) => setForm({ ...form, slug: value })} />
+              <SelectField label="دسته‌بندی" value={form.categoryId} onChange={(value) => setForm({ ...form, categoryId: value })} options={categoryOptions} placeholder="بدون دسته‌بندی" />
+              <TextField label="نام نویسنده" value={form.authorName} onChange={(value) => setForm({ ...form, authorName: value })} />
+              <TextField label="زمان مطالعه (دقیقه)" type="number" min={1} max={180} dir="ltr" value={form.readingMinutes} onChange={(value) => setForm({ ...form, readingMinutes: value })} />
+            </FieldGrid>
+            <FieldGrid cols={2}>
+              <TextAreaField label="خلاصه فارسی" rows={3} value={form.excerptFa} onChange={(value) => setForm({ ...form, excerptFa: value })} />
+              <TextAreaField label="Excerpt (English)" dir="ltr" rows={3} value={form.excerptEn} onChange={(value) => setForm({ ...form, excerptEn: value })} />
+            </FieldGrid>
+            <RichTextEditor label="متن کامل مقاله (فارسی)" value={form.contentFa} onChange={(html) => setForm((prev) => ({ ...prev, contentFa: html }))} dir="rtl" required placeholder="متن مقاله فارسی را اینجا بنویسید…" />
+            <RichTextEditor label="Content (English)" value={form.contentEn} onChange={(html) => setForm((prev) => ({ ...prev, contentEn: html }))} dir="ltr" placeholder="Write the English article content here..." />
+          </TabsContent>
+
+          <TabsContent value="publish" className="space-y-4">
+            <FormSection title="تصویر شاخص">
               <MediaUploadField
                 label="تصویر شاخص مقاله"
                 mediaId={form.coverId}
                 previewUrl={form.coverPreview}
                 onChange={({ id, url }) => setForm({ ...form, coverId: id, coverPreview: url })}
               />
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div>
-                  <label className="block text-sm font-medium text-gray-600 dark:text-slate-300 mb-1">نام نویسنده</label>
-                  <Input value={form.authorName} onChange={(e) => setForm({ ...form, authorName: e.target.value })} />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-600 dark:text-slate-300 mb-1">زمان مطالعه (دقیقه)</label>
-                  <Input type="number" min="1" max="180" value={form.readingMinutes} onChange={(e) => setForm({ ...form, readingMinutes: Number(e.target.value) })} />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-600 dark:text-slate-300 mb-1">وضعیت انتشار</label>
-                  <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-white/3 px-3 py-2 text-sm text-gray-600 dark:text-slate-300 focus:border-brand-300 dark:focus:border-brand-500/40 focus:outline-none">
-                    <option value="DRAFT">پیش‌نویس</option>
-                    <option value="PUBLISHED">منتشر شود</option>
-                  </select>
-                </div>
-              </div>
-              <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-slate-950/50 p-4">
-                <p className="mb-3 text-sm font-bold text-gray-800 dark:text-white/90">نمایش و اولویت در صفحه اصلی و بلاگ</p>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-600 dark:text-slate-300 mb-1">اولویت نمایش</label>
-                    <Input
-                      type="number"
-                      min="-9999"
-                      max="9999"
-                      dir="ltr"
-                      value={form.priority}
-                      onChange={(e) => setForm({ ...form, priority: Number(e.target.value) || 0 })}
-                    />
-                    <p className="mt-1 text-[11px] leading-5 text-gray-400 dark:text-slate-500">
-                      عدد بزرگ‌تر زودتر نمایش داده می‌شود (مثلاً ۱۰ بالاتر از ۰).
-                    </p>
-                  </div>
-                  <label className="flex items-start gap-2 pt-1 text-sm text-gray-600 dark:text-slate-300">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(form.featured)}
-                      onChange={(e) => setForm({ ...form, featured: e.target.checked })}
-                      className="mt-1 h-4 w-4 rounded border-gray-300 dark:border-gray-600 bg-gray-100 dark:bg-slate-900 accent-[hsl(var(--primary))]"
-                    />
-                    <span>
-                      مقاله ویژه
-                      <span className="block text-[11px] leading-5 text-gray-400 dark:text-slate-500">
-                        مقالات ویژه در کنار اولویت، پیش از سایر مقالات نمایش داده می‌شوند.
-                      </span>
-                    </span>
-                  </label>
-                </div>
-              </div>
-              <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-white/3 p-4">
-                <p className="mb-3 text-sm font-bold text-gray-800 dark:text-white/90">تنظیمات سئو (SEO)</p>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-600 dark:text-slate-300 mb-1">عنوان سئو (فارسی)</label>
-                    <Input value={form.metaTitleFa} onChange={(e) => setForm({ ...form, metaTitleFa: e.target.value })} />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-600 dark:text-slate-300 mb-1">Meta Title (English)</label>
-                    <Input dir="ltr" value={form.metaTitleEn} onChange={(e) => setForm({ ...form, metaTitleEn: e.target.value })} />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-600 dark:text-slate-300 mb-1">توضیحات متا (فارسی)</label>
-                    <textarea rows={2} className="w-full rounded-[10px] border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-800 dark:text-white/90 focus:border-brand-300 focus:outline-none" value={form.metaDescriptionFa} onChange={(e) => setForm({ ...form, metaDescriptionFa: e.target.value })} />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-600 dark:text-slate-300 mb-1">Meta Description (English)</label>
-                    <textarea dir="ltr" rows={2} className="w-full rounded-[10px] border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-800 dark:text-white/90 focus:border-brand-300 focus:outline-none" value={form.metaDescriptionEn} onChange={(e) => setForm({ ...form, metaDescriptionEn: e.target.value })} />
-                  </div>
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-600 dark:text-slate-300 mb-1">برچسب‌ها (با ویرگول)</label>
-                <Input value={form.tagsText} onChange={(e) => setForm({ ...form, tagsText: e.target.value })} placeholder="چاپ، بسته‌بندی، مقوا" />
-              </div>
-              <div className="flex gap-3 pt-4">
-                <button type="button" onClick={closeModal} className="px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-white/90 hover:bg-gray-100 dark:hover:bg-gray-100 dark:bg-slate-800 transition-colors">انصراف</button>
-                <Button type="submit" disabled={saving} className="w-auto">
-                  {saving ? <LoaderCircle className="h-5 w-5 animate-spin" /> : null}
-                  {saving ? 'ذخیره...' : editing ? 'ذخیره تغییرات' : 'افزودن مقاله'}
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+            </FormSection>
+            <FormSection title="انتشار و اولویت">
+              <FieldGrid cols={2}>
+                <SelectField label="وضعیت انتشار" value={form.status} onChange={(value) => setForm({ ...form, status: value })} options={PUBLISH_STATUS_OPTIONS} />
+                <TextField label="اولویت نمایش" type="number" dir="ltr" hint="عدد بزرگ‌تر زودتر نمایش داده می‌شود." value={form.priority} onChange={(value) => setForm({ ...form, priority: value })} />
+              </FieldGrid>
+              <SwitchField label="مقاله ویژه" description="مقالات ویژه پیش از سایر مقالات در وب‌سایت نمایش داده می‌شوند." checked={form.featured} onChange={(checked) => setForm({ ...form, featured: checked })} />
+            </FormSection>
+            <FormSection title="برچسب‌ها">
+              <TextField label="برچسب‌ها" hint="برچسب‌ها را با ویرگول (،) جدا کنید." value={form.tagsText} onChange={(value) => setForm({ ...form, tagsText: value })} placeholder="چاپ، بسته‌بندی، مقوا" />
+            </FormSection>
+          </TabsContent>
+
+          <TabsContent value="seo" className="space-y-4">
+            <FormSection title="تنظیمات سئو (SEO)">
+              <FieldGrid cols={2}>
+                <TextField label="عنوان سئو (فارسی)" value={form.metaTitleFa} onChange={(value) => setForm({ ...form, metaTitleFa: value })} />
+                <TextField label="Meta title (English)" dir="ltr" value={form.metaTitleEn} onChange={(value) => setForm({ ...form, metaTitleEn: value })} />
+              </FieldGrid>
+              <FieldGrid cols={2}>
+                <TextAreaField label="توضیحات متا (فارسی)" rows={3} value={form.metaDescriptionFa} onChange={(value) => setForm({ ...form, metaDescriptionFa: value })} />
+                <TextAreaField label="Meta description (English)" dir="ltr" rows={3} value={form.metaDescriptionEn} onChange={(value) => setForm({ ...form, metaDescriptionEn: value })} />
+              </FieldGrid>
+            </FormSection>
+          </TabsContent>
+        </Tabs>
+      </FormDialog>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(next) => { if (!next) setDeleteTarget(null); }}
+        title="حذف مقاله؟"
+        description={deleteTarget ? `مقاله «${getText(deleteTarget.texts, 'title', 'fa')}» برای همیشه حذف می‌شود.` : undefined}
+        loading={deleting}
+        onConfirm={confirmDelete}
+      />
     </div>
-  );
-}
-
-function cn(...classes: (string | boolean | undefined | null)[]) {
-  return classes.filter(Boolean).join(' ');
-}
-
-function X({ size }: { size?: number }) {
-  return (
-    <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M18 6L6 18" /><path d="M6 6l12 12" />
-    </svg>
   );
 }

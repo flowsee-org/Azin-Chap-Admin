@@ -9,8 +9,9 @@ import {
 } from "@/components/ui/dropdown";
 import { ChevronDownIcon, LogOutIcon } from "@/icons";
 import { cn, getInitials } from "@/utils";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { Link } from "@/i18n/navigation";
 import { useEffect, useState } from "react";
 
 type SessionUser = { name?: string | null; email?: string | null } | null;
@@ -70,6 +71,14 @@ export default function UserDropdown() {
         </div>
 
         <DropdownMenuSeparator />
+
+        <DropdownMenuItem
+          render={<Link href="/account" />}
+          onClick={() => setIsOpen(false)}
+        >
+          <UserRound className="size-5" />
+          حساب کاربری
+        </DropdownMenuItem>
 
         <DropdownMenuItem
           onClick={() => {

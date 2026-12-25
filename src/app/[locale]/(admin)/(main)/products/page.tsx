@@ -1,41 +1,90 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, FormEvent } from 'react';
-import { Plus, Search, Trash2, Pencil, ChevronLeft, LogOut, LoaderCircle, FileImage, Boxes } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Boxes, GripVertical, LoaderCircle, Package, Star } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { BASE_PATH, resolveAssetUrl } from '@/lib/assets';
-import { MediaUploadField, GalleryUploadField } from '@/components/admin/MediaUploadField';
+import { PUBLISH_STATUS_LABEL, PUBLISH_STATUS_OPTIONS, getLocalized, getText } from '@/lib/admin-format';
+import {
+  AddButton,
+  ConfirmDialog,
+  EmptyBlock,
+  FormDialog,
+  LoadingBlock,
+  Notice,
+  PageHeader,
+  RowActions,
+  SearchInput,
+  TableCard,
+  tableCellClass,
+  tableHeadClass,
+  tableRowClass,
+} from '@/components/admin/AdminKit';
+import {
+  FieldGrid,
+  FormSection,
+  MultiSelectField,
+  SelectField,
+  SpecPairList,
+  SwitchField,
+  TextAreaField,
+  TextField,
+  TextPairList,
+  type SpecPair,
+  type TextPair,
+} from '@/components/admin/FormFields';
+import { MediaUploadField } from '@/components/admin/MediaUploadField';
 import { RichTextEditor } from '@/components/admin/RichTextEditor';
+import { AltGalleryField, type GalleryImageRow } from '@/components/admin/AltGalleryField';
 
-type Product = Record<string, any>;
-
-const emptyProduct = {
-  titleFa: '', titleEn: '', slug: '', categoryFa: '', categoryEn: '',
-  specCode: '', sortOrder: 0,
-  summaryFa: '', summaryEn: '', descriptionFa: '', descriptionEn: '',
-  status: 'DRAFT', featured: false, coverId: '', coverPreview: '', imageIds: [], imagePreviews: [],
+type ProductForm = {
+  titleFa: string; titleEn: string; slug: string; categoryId: string;
+  specCode: string; minimumOrderQty: string; sortOrder: string;
+  summaryFa: string; summaryEn: string; descriptionFa: string; descriptionEn: string;
+  status: string; featured: boolean; coverId: string; coverPreview: string;
+  images: GalleryImageRow[]; specs: SpecPair[]; features: TextPair[];
+  finishingOptionIds: string[]; metaTitleFa: string; metaTitleEn: string;
+  metaDescriptionFa: string; metaDescriptionEn: string;
 };
 
+const emptyForm = (): ProductForm => ({
+  titleFa: '', titleEn: '', slug: '', categoryId: '',
+  specCode: '', minimumOrderQty: '', sortOrder: '0',
+  summaryFa: '', summaryEn: '', descriptionFa: '', descriptionEn: '',
+  status: 'DRAFT', featured: false, coverId: '', coverPreview: '',
+  images: [], specs: [], features: [], finishingOptionIds: [],
+  metaTitleFa: '', metaTitleEn: '', metaDescriptionFa: '', metaDescriptionEn: '',
+});
+
 export default function ProductsPage() {
-  const [items, setItems] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [items, setItems] = useState<any[]>([]);
+  const [categories, setCategories] = useState<any[]>([]);
+  const [finishingOptions, setFinishingOptions] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editing, setEditing] = useState<Product | null>(null);
-  const [form, setForm] = useState<Record<string, any>>(emptyProduct);
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<any | null>(null);
+  const [form, setForm] = useState<ProductForm>(emptyForm);
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${BASE_PATH}/api/admin/content?type=products`, { cache: 'no-store' });
-      const data = await res.json();
+      const response = await fetch(`${BASE_PATH}/api/admin/content?type=products`, { cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data?.error || 'بارگذاری محصولات انجام نشد.');
       setItems(data.items || []);
-    } catch {
-      setError('بارگذاری محصولات ناموفق بود.');
+      setCategories(data.categories || []);
+      setFinishingOptions(data.finishingOptions || []);
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : 'بارگذاری محصولات انجام نشد.');
     } finally {
       setLoading(false);
     }
@@ -43,270 +92,337 @@ export default function ProductsPage() {
 
   useEffect(() => { void load(); }, [load]);
 
-  const filtered = useMemo(() => items.filter((p) => {
-    const fa = p.texts?.find((t: any) => t.locale === 'fa')?.title || '';
-    return `${fa} ${p.slug || ''}`.toLowerCase().includes(query.toLowerCase());
-  }), [items, query]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(''), 5000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
-  const showNew = () => {
+  const categoryLabel = (item: any) => getText(item.category?.texts, 'name', 'fa') || '—';
+
+  const filtered = useMemo(() => items.filter((item) => {
+    if (categoryFilter && item.categoryId !== categoryFilter) return false;
+    if (!query.trim()) return true;
+    const haystack = `${getText(item.texts, 'title', 'fa')} ${getText(item.texts, 'title', 'en')} ${item.slug || ''} ${categoryLabel(item)}`.toLowerCase();
+    return haystack.includes(query.trim().toLowerCase());
+  }), [items, query, categoryFilter]);
+
+  const openCreate = () => {
     setEditing(null);
-    setForm({ ...emptyProduct });
-    setModalOpen(true);
+    setError('');
+    setForm(emptyForm());
+    setOpen(true);
   };
 
-  const showEdit = (item: Product) => {
+  const openEdit = (item: any) => {
     setEditing(item);
-    const fa = item.texts?.find((t: any) => t.locale === 'fa') || {};
-    const en = item.texts?.find((t: any) => t.locale === 'en') || {};
+    setError('');
+    const fa = getLocalized(item.texts, 'fa') || {};
+    const en = getLocalized(item.texts, 'en') || {};
     setForm({
-      titleFa: fa.title || '', titleEn: en.title || '', slug: item.slug || '',
-      categoryFa: item.category?.texts?.find((t: any) => t.locale === 'fa')?.name || '',
-      categoryEn: item.category?.texts?.find((t: any) => t.locale === 'en')?.name || '',
-      summaryFa: fa.summary || '', summaryEn: en.summary || '',
-      descriptionFa: fa.description || '', descriptionEn: en.description || '',
-      specCode: item.specCode || '', sortOrder: item.sortOrder || 0,
-      status: item.status, featured: item.featured,
-      coverId: item.coverId || '', coverPreview: item.cover?.publicUrl || '',
-      imageIds: item.images?.map((img: any) => img.mediaId) || [],
-      imagePreviews: item.images?.map((img: any) => img.media?.publicUrl).filter(Boolean) || [],
+      titleFa: fa.title || '',
+      titleEn: en.title || '',
+      slug: item.slug || '',
+      categoryId: item.categoryId || '',
+      specCode: item.specCode || '',
+      minimumOrderQty: item.minimumOrderQty != null ? String(item.minimumOrderQty) : '',
+      sortOrder: String(item.sortOrder ?? 0),
+      summaryFa: fa.summary || '',
+      summaryEn: en.summary || '',
+      descriptionFa: fa.description || '',
+      descriptionEn: en.description || '',
+      status: item.status || 'DRAFT',
+      featured: Boolean(item.featured),
+      coverId: item.coverId || '',
+      coverPreview: item.cover?.publicUrl || '',
+      images: (item.images || []).map((image: any) => ({
+        mediaId: image.mediaId,
+        publicUrl: image.media?.publicUrl || '',
+        altFa: image.altFa || '',
+        altEn: image.altEn || '',
+      })),
+      specs: (item.specs || []).map((spec: any) => {
+        const sfa = getLocalized(spec.texts, 'fa') || {};
+        const sen = getLocalized(spec.texts, 'en') || {};
+        return { labelFa: sfa.label || '', valueFa: sfa.value || '', labelEn: sen.label || '', valueEn: sen.value || '' };
+      }),
+      features: (item.features || []).map((feature: any) => {
+        const ffa = getLocalized(feature.texts, 'fa') || {};
+        const fen = getLocalized(feature.texts, 'en') || {};
+        return { textFa: ffa.text || '', textEn: fen.text || '' };
+      }),
+      finishingOptionIds: (item.finishing || []).map((entry: any) => entry.optionId),
+      metaTitleFa: item.seo?.metaTitleFa || '',
+      metaTitleEn: item.seo?.metaTitleEn || '',
+      metaDescriptionFa: item.seo?.metaDescriptionFa || '',
+      metaDescriptionEn: item.seo?.metaDescriptionEn || '',
     });
-    setModalOpen(true);
+    setOpen(true);
   };
 
-  const save = async (e: FormEvent) => {
-    e.preventDefault();
+  const save = async () => {
+    if (!form.titleFa.trim()) { setError('عنوان فارسی محصول الزامی است.'); return; }
+    if (!form.categoryId) { setError('دسته‌بندی محصول را انتخاب کنید.'); return; }
     setSaving(true);
+    setError('');
     try {
-      const payload: Record<string, any> = { ...form, type: 'product', ...(editing ? { id: editing.id } : {}) };
-      delete payload.coverPreview;
-      delete payload.imagePreviews;
-      const res = await fetch(`${BASE_PATH}/api/admin/content`, {
+      const payload: Record<string, unknown> = {
+        type: 'product',
+        ...(editing ? { id: editing.id } : {}),
+        titleFa: form.titleFa, titleEn: form.titleEn, slug: form.slug,
+        categoryId: form.categoryId, specCode: form.specCode,
+        minimumOrderQty: form.minimumOrderQty === '' ? null : Number(form.minimumOrderQty),
+        sortOrder: Number(form.sortOrder) || 0,
+        summaryFa: form.summaryFa, summaryEn: form.summaryEn,
+        descriptionFa: form.descriptionFa, descriptionEn: form.descriptionEn,
+        status: form.status, featured: form.featured,
+        coverId: form.coverId,
+        images: form.images.map((row) => ({ mediaId: row.mediaId, altFa: row.altFa, altEn: row.altEn })),
+        specs: form.specs,
+        features: form.features,
+        finishingOptionIds: form.finishingOptionIds,
+        metaTitleFa: form.metaTitleFa, metaTitleEn: form.metaTitleEn,
+        metaDescriptionFa: form.metaDescriptionFa, metaDescriptionEn: form.metaDescriptionEn,
+      };
+      const response = await fetch(`${BASE_PATH}/api/admin/content`, {
         method: editing ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      if (!res.ok) throw new Error('ذخیره انجام نشد.');
-      await load();
-      setModalOpen(false);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data?.error || 'ذخیره محصول انجام نشد.');
+      setOpen(false);
       setEditing(null);
-      setNotice(editing ? 'تغییرات ذخیره شد.' : 'محصول اضافه شد.');
-    } catch {
-      setError('ذخیره انجام نشد.');
+      setNotice(editing ? 'تغییرات محصول ذخیره شد.' : 'محصول جدید اضافه شد.');
+      await load();
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'ذخیره محصول انجام نشد.');
     } finally {
       setSaving(false);
     }
   };
 
-  const remove = async (item: Product) => {
-    if (!window.confirm('حذف شود؟')) return;
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await fetch(`${BASE_PATH}/api/admin/content`, {
+      const response = await fetch(`${BASE_PATH}/api/admin/content`, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'product', id: item.id }),
+        body: JSON.stringify({ type: 'product', id: deleteTarget.id }),
       });
-      setItems(items.filter((p) => p.id !== item.id));
-      setNotice('حذف شد.');
-    } catch {
-      setError('حذف انجام نشد.');
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data?.error || 'حذف محصول انجام نشد.');
+      setDeleteTarget(null);
+      setNotice('محصول حذف شد.');
+      await load();
+    } catch (deleteError) {
+      setError(deleteError instanceof Error ? deleteError.message : 'حذف محصول انجام نشد.');
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
     }
   };
 
+  const categoryOptions = categories.map((category) => ({
+    value: category.id,
+    label: getText(category.texts, 'name', 'fa') || category.slug,
+  }));
+  const finishingSelectOptions = finishingOptions.map((option) => ({
+    value: option.id,
+    label: getText(option.texts, 'name', 'fa') || option.slug,
+  }));
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-gray-800 dark:text-white/90">مدیریت محصولات</h1>
-          <p className="text-gray-500 dark:text-slate-400">محصولات کاتالوگ آذین چاپ را مدیریت کنید.</p>
-        </div>
-        <Button onClick={showNew} className="w-auto">
-          <Plus size={18} /> افزودن محصول
-        </Button>
-      </div>
+      <PageHeader
+        title="محصولات"
+        description="محصولات کاتالوگ، مشخصات فنی، گالری تصاویر، گزینه‌های تکمیل و سئوی هر محصول را مدیریت کنید."
+        icon={<Boxes className="size-6" />}
+        actions={<AddButton onClick={openCreate}>محصول جدید</AddButton>}
+      />
 
-      {notice && (
-        <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-4 py-3 text-sm text-emerald-400 flex items-center justify-between">
-          <span>{notice}</span>
-          <button onClick={() => setNotice('')} className="text-emerald-400 hover:text-emerald-300"><X size={16} /></button>
-        </div>
-      )}
-      {error && (
-        <div className="rounded-lg border border-red-500/20 bg-red-500/5 px-4 py-3 text-sm text-red-600 dark:text-red-400">{error}</div>
-      )}
+      {notice ? <Notice type="success" onClose={() => setNotice('')}>{notice}</Notice> : null}
+      {error && !open ? <Notice type="error" onClose={() => setError('')}>{error}</Notice> : null}
 
-      <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-white/3 shadow-sm overflow-hidden">
-        <div className="border-b border-gray-200 dark:border-gray-800 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="relative w-full sm:w-64">
-            <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-slate-500" />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="جستجو در محصولات..."
-              className="pl-10"
+      <TableCard>
+        <div className="flex flex-col gap-3 border-b border-gray-200 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-gray-800">
+          <SearchInput value={query} onChange={setQuery} placeholder="جست‌وجو در محصولات…" />
+          <div className="w-full sm:w-56">
+            <SelectField
+              value={categoryFilter || 'ALL'}
+              onChange={(value) => setCategoryFilter(value === 'ALL' ? '' : value)}
+              options={[{ value: 'ALL', label: 'همه دسته‌بندی‌ها' }, ...categoryOptions]}
             />
           </div>
         </div>
 
         {loading ? (
-          <div className="h-64 flex items-center justify-center"><LoaderCircle className="h-8 w-8 animate-spin text-brand-600 dark:text-brand-400" /></div>
+          <LoadingBlock label="در حال بارگذاری محصولات…" />
         ) : filtered.length === 0 ? (
-          <div className="h-64 flex flex-col items-center justify-center text-gray-400 dark:text-slate-500">
-            <FileImage size={32} className="mb-3 opacity-50" />
-            <p>محصولی پیدا نشد</p>
-          </div>
+          <EmptyBlock
+            icon={<Package className="size-6" />}
+            title="محصولی پیدا نشد"
+            description={query || categoryFilter ? 'فیلترها را تغییر دهید یا محصول جدیدی اضافه کنید.' : 'هنوز محصولی ثبت نشده است.'}
+            action={<AddButton onClick={openCreate}>محصول جدید</AddButton>}
+          />
         ) : (
-          <div className="divide-y divide-gray-200 dark:divide-gray-800">
-            {filtered.map((item) => {
-              const fa = item.texts?.find((t: any) => t.locale === 'fa');
-              return (
-                <div key={item.id} className="p-4 flex items-center gap-4 hover:bg-gray-50 dark:hover:bg-gray-100 dark:hover:bg-gray-100 dark:bg-slate-800/50 transition-colors">
-                  <div className="h-16 w-24 flex-shrink-0 rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-100 dark:bg-slate-900 overflow-hidden">
-                    {item.cover?.publicUrl ? (
-                      <img src={resolveAssetUrl(item.cover.publicUrl)} alt={fa?.title} className="h-full w-full object-cover" />
-                    ) : (
-                      <Boxes size={24} className="text-gray-500 dark:text-slate-600" />
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-semibold text-gray-800 dark:text-white/90 truncate">{fa?.title || 'بدون عنوان'}</p>
-                    <p className="text-[11px] text-gray-500 dark:text-slate-400 truncate">{item.slug || '—'}</p>
-                  </div>
-                  <span className={cn(
-                    'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold',
-                    item.status === 'PUBLISHED' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-amber-500/10 text-amber-400'
-                  )}>
-                    {item.status === 'PUBLISHED' ? 'منتشر شده' : 'پیش‌نویس'}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button onClick={() => showEdit(item)} className="text-gray-500 dark:text-slate-400 hover:text-brand-600 dark:text-brand-400 transition-colors" title="ویرایش">
-                      <Pencil size={16} />
-                    </button>
-                    <button onClick={() => remove(item)} className="text-gray-500 dark:text-slate-400 hover:text-red-600 dark:text-red-400 transition-colors" title="حذف">
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+          <div className="overflow-x-auto">
+            <Table className="w-full">
+              <TableHeader>
+                <TableRow className="bg-gray-50 dark:bg-white/3">
+                  <TableCell isHeader className={tableHeadClass}>تصویر</TableCell>
+                  <TableCell isHeader className={tableHeadClass}>عنوان</TableCell>
+                  <TableCell isHeader className={tableHeadClass}>دسته‌بندی</TableCell>
+                  <TableCell isHeader className={tableHeadClass}>وضعیت</TableCell>
+                  <TableCell isHeader className={tableHeadClass}>ترتیب</TableCell>
+                  <TableCell isHeader className={`${tableHeadClass} w-16`}>عملیات</TableCell>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filtered.map((item) => (
+                  <TableRow key={item.id} className={tableRowClass}>
+                    <TableCell className={tableCellClass}>
+                      <div className="grid h-12 w-16 place-items-center overflow-hidden rounded-lg border border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-white/5">
+                        {item.cover?.publicUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={resolveAssetUrl(item.cover.publicUrl)} alt={getText(item.texts, 'title', 'fa')} className="h-full w-full object-cover" />
+                        ) : (
+                          <Package className="size-5 text-gray-400" />
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell className={tableCellClass}>
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium text-gray-800 dark:text-white/90">{getText(item.texts, 'title', 'fa') || 'بدون عنوان'}</span>
+                        {item.featured ? <Star className="size-3.5 fill-amber-400 text-amber-400" /> : null}
+                      </div>
+                      <span className="mt-0.5 block text-xs text-gray-400" dir="ltr">{item.slug}</span>
+                    </TableCell>
+                    <TableCell className={tableCellClass}>{categoryLabel(item)}</TableCell>
+                    <TableCell className={tableCellClass}>
+                      <Badge color={item.status === 'PUBLISHED' ? 'success' : 'warning'} size="sm">
+                        {PUBLISH_STATUS_LABEL[item.status] || item.status}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className={tableCellClass}>{item.sortOrder ?? 0}</TableCell>
+                    <TableCell className={tableCellClass}>
+                      <RowActions onEdit={() => openEdit(item)} onDelete={() => setDeleteTarget(item)} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           </div>
         )}
-      </div>
-
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setModalOpen(false)}>
-          <div className="bg-white dark:bg-white/3 rounded-2xl border border-gray-200 dark:border-gray-800 w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-6">
-              <h2 className="text-xl font-black text-gray-800 dark:text-white/90">{editing ? 'ویرایش محصول' : 'افزودن محصول'}</h2>
-              <button onClick={() => setModalOpen(false)} className="text-gray-500 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white/90"><X size={20} /></button>
-            </div>
-            <form onSubmit={save} className="space-y-5">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-sm font-medium text-gray-600 dark:text-slate-300 mb-1">عنوان فارسی *</label>
-                  <Input required value={form.titleFa} onChange={(e) => setForm({ ...form, titleFa: e.target.value })} />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-600 dark:text-slate-300 mb-1">عنوان انگلیسی</label>
-                  <Input dir="ltr" value={form.titleEn} onChange={(e) => setForm({ ...form, titleEn: e.target.value })} />
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-600 dark:text-slate-300 mb-1">لینک یکتا (Slug)</label>
-                <Input dir="ltr" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} />
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-sm font-medium text-gray-600 dark:text-slate-300 mb-1">دسته‌بندی فارسی</label>
-                  <Input value={form.categoryFa} onChange={(e) => setForm({ ...form, categoryFa: e.target.value })} />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-600 dark:text-slate-300 mb-1">Category (English)</label>
-                  <Input dir="ltr" value={form.categoryEn} onChange={(e) => setForm({ ...form, categoryEn: e.target.value })} />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-600 dark:text-slate-300 mb-1">کد فنی محصول</label>
-                  <Input dir="ltr" value={form.specCode} onChange={(e) => setForm({ ...form, specCode: e.target.value })} placeholder="AC-PP-03" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-600 dark:text-slate-300 mb-1">ترتیب نمایش</label>
-                  <Input type="number" min="0" value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: Number(e.target.value) })} />
-                </div>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-sm font-medium text-gray-600 dark:text-slate-300 mb-1">توضیح کوتاه (فارسی)</label>
-                    <textarea rows={3} className="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-white/3 px-3 py-2 text-sm focus:border-brand-300 dark:focus:border-brand-500/40 focus:outline-none" value={form.summaryFa} onChange={(e) => setForm({ ...form, summaryFa: e.target.value })} />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-600 dark:text-slate-300 mb-1">Short description (English)</label>
-                  <textarea dir="ltr" rows={3} className="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-white/3 px-3 py-2 text-sm focus:border-brand-300 dark:focus:border-brand-500/40 focus:outline-none" value={form.summaryEn} onChange={(e) => setForm({ ...form, summaryEn: e.target.value })} />
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                <RichTextEditor
-                  label="توضیحات کامل محصول (فارسی)"
-                  value={form.descriptionFa}
-                  onChange={(html) => setForm((prev: Record<string, any>) => ({ ...prev, descriptionFa: html }))}
-                  dir="rtl"
-                  placeholder="توضیحات کامل محصول فارسی را اینجا بنویسید…"
-                />
-                <RichTextEditor
-                  label="Full description (English)"
-                  value={form.descriptionEn}
-                  onChange={(html) => setForm((prev: Record<string, any>) => ({ ...prev, descriptionEn: html }))}
-                  dir="ltr"
-                  placeholder="Write the full English product description here..."
-                />
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <MediaUploadField
-                  label="تصویر شاخص"
-                  mediaId={form.coverId}
-                  previewUrl={form.coverPreview}
-                  onChange={({ id, url }) => setForm({ ...form, coverId: id, coverPreview: url })}
-                />
-                <GalleryUploadField
-                  label="گالری تصاویر"
-                  mediaIds={form.imageIds}
-                  previews={form.imagePreviews}
-                  onChange={({ ids, previews }) => setForm({ ...form, imageIds: ids, imagePreviews: previews })}
-                />
-              </div>
-              <div className="flex items-center gap-4">
-                <label className="flex items-center gap-2 text-sm text-gray-600 dark:text-slate-300 cursor-pointer">
-                  <input type="checkbox" checked={form.featured} onChange={(e) => setForm({ ...form, featured: e.target.checked })} className="accent-brand-500" />
-                  محصول منتخب
-                </label>
-                <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-white/3 px-3 py-2 text-sm text-gray-600 dark:text-slate-300 focus:border-brand-300 dark:focus:border-brand-500/40 focus:outline-none">
-                  <option value="DRAFT">پیش‌نویس</option>
-                  <option value="PUBLISHED">منتشر شود</option>
-                </select>
-              </div>
-              <div className="flex gap-3 pt-4">
-                <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-white/90 hover:bg-gray-100 dark:hover:bg-gray-100 dark:bg-slate-800 transition-colors">انصراف</button>
-                <Button type="submit" disabled={saving} className="w-auto">
-                  {saving ? <LoaderCircle className="h-5 w-5 animate-spin" /> : null}
-                  {saving ? 'ذخیره...' : editing ? 'ذخیره تغییرات' : 'افزودن محصول'}
-                </Button>
-              </div>
-            </form>
+        {!loading && filtered.length > 0 ? (
+          <div className="border-t border-gray-100 px-4 py-3 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400">
+            {filtered.length.toLocaleString('fa-IR')} محصول نمایش داده می‌شود.
           </div>
-        </div>
-      )}
+        ) : null}
+      </TableCard>
+
+      <FormDialog
+        open={open}
+        onOpenChange={(next) => { if (!next) { setOpen(false); setEditing(null); } }}
+        title={editing ? 'ویرایش محصول' : 'افزودن محصول'}
+        description="اطلاعات محصول را در بخش‌های زیر کامل کنید. فقط عنوان فارسی و دسته‌بندی الزامی است."
+        onSubmit={save}
+        submitLabel={editing ? 'ذخیره تغییرات' : 'افزودن محصول'}
+        saving={saving}
+        error={error}
+        size="xl"
+      >
+        <Tabs defaultValue="basic" className="w-full">
+          <TabsList variant="line" className="mb-4 flex-wrap">
+            <TabsTrigger value="basic">محتوای اصلی</TabsTrigger>
+            <TabsTrigger value="specs">مشخصات و ویژگی‌ها</TabsTrigger>
+            <TabsTrigger value="media">تصاویر و تکمیل</TabsTrigger>
+            <TabsTrigger value="seo">انتشار و سئو</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="basic" className="space-y-4">
+            <FieldGrid cols={2}>
+              <TextField label="عنوان فارسی" required value={form.titleFa} onChange={(value) => setForm({ ...form, titleFa: value })} />
+              <TextField label="عنوان انگلیسی" dir="ltr" value={form.titleEn} onChange={(value) => setForm({ ...form, titleEn: value })} />
+              <TextField label="نامک (Slug)" dir="ltr" hint="در صورت خالی ماندن، از عنوان ساخته می‌شود." value={form.slug} onChange={(value) => setForm({ ...form, slug: value })} />
+              <SelectField label="دسته‌بندی" required value={form.categoryId} onChange={(value) => setForm({ ...form, categoryId: value })} options={categoryOptions} />
+              <TextField label="کد فنی محصول" dir="ltr" value={form.specCode} onChange={(value) => setForm({ ...form, specCode: value })} placeholder="AC-PP-03" />
+              <TextField label="حداقل سفارش" type="number" min={0} dir="ltr" value={form.minimumOrderQty} onChange={(value) => setForm({ ...form, minimumOrderQty: value })} placeholder="اختیاری" />
+            </FieldGrid>
+            <FieldGrid cols={2}>
+              <TextAreaField label="توضیح کوتاه فارسی" rows={3} value={form.summaryFa} onChange={(value) => setForm({ ...form, summaryFa: value })} />
+              <TextAreaField label="Short description (English)" dir="ltr" rows={3} value={form.summaryEn} onChange={(value) => setForm({ ...form, summaryEn: value })} />
+            </FieldGrid>
+            <RichTextEditor label="توضیحات کامل محصول (فارسی)" value={form.descriptionFa} onChange={(html) => setForm((prev) => ({ ...prev, descriptionFa: html }))} dir="rtl" placeholder="توضیحات کامل محصول فارسی را اینجا بنویسید…" />
+            <RichTextEditor label="Full description (English)" value={form.descriptionEn} onChange={(html) => setForm((prev) => ({ ...prev, descriptionEn: html }))} dir="ltr" placeholder="Write the full English product description here..." />
+          </TabsContent>
+
+          <TabsContent value="specs" className="space-y-4">
+            <FormSection title="مشخصات فنی" description="هر ردیف شامل عنوان و مقدار فارسی و انگلیسی است و به ترتیب در صفحه محصول نمایش داده می‌شود.">
+              <SpecPairList label="مشخصات" rows={form.specs} onChange={(rows) => setForm({ ...form, specs: rows })} />
+            </FormSection>
+            <FormSection title="ویژگی‌ها" description="ویژگی‌های برجسته محصول را به صورت فهرست دو زبانه وارد کنید.">
+              <TextPairList label="ویژگی‌ها" rows={form.features} onChange={(rows) => setForm({ ...form, features: rows })} addLabel="افزودن ویژگی" placeholderFa="ویژگی فارسی" />
+            </FormSection>
+          </TabsContent>
+
+          <TabsContent value="media" className="space-y-4">
+            <FormSection title="تصویر شاخص و گالری" description="تصاویر از کتابخانه رسانه بارگذاری و ذخیره می‌شوند.">
+              <MediaUploadField
+                label="تصویر شاخص"
+                mediaId={form.coverId}
+                previewUrl={form.coverPreview}
+                onChange={({ id, url }) => setForm({ ...form, coverId: id, coverPreview: url })}
+              />
+              <AltGalleryField
+                label="گالری تصاویر محصول"
+                hint="برای هر تصویر متن جایگزین فارسی و انگلیسی وارد کنید."
+                rows={form.images}
+                onChange={(rows) => setForm({ ...form, images: rows })}
+              />
+            </FormSection>
+            <FormSection title="گزینه‌های تکمیل و پس‌ازچاپ" description="گزینه‌های قابل ارائه برای این محصول را انتخاب کنید.">
+              <MultiSelectField
+                label="گزینه‌های تکمیل"
+                options={finishingSelectOptions}
+                selected={form.finishingOptionIds}
+                onChange={(next) => setForm({ ...form, finishingOptionIds: next })}
+                emptyText="هنوز گزینه تکمیلی تعریف نشده است؛ از منوی «گزینه‌های تکمیل» آن‌ها را اضافه کنید."
+              />
+            </FormSection>
+          </TabsContent>
+
+          <TabsContent value="seo" className="space-y-4">
+            <FormSection title="انتشار">
+              <FieldGrid cols={2}>
+                <SelectField label="وضعیت انتشار" value={form.status} onChange={(value) => setForm({ ...form, status: value })} options={PUBLISH_STATUS_OPTIONS} />
+                <TextField label="ترتیب نمایش" type="number" min={0} dir="ltr" value={form.sortOrder} onChange={(value) => setForm({ ...form, sortOrder: value })} />
+              </FieldGrid>
+              <SwitchField label="محصول ویژه" description="محصولات ویژه با نشان ستاره در وب‌سایت نمایش داده می‌شوند." checked={form.featured} onChange={(checked) => setForm({ ...form, featured: checked })} />
+            </FormSection>
+            <FormSection title="تنظیمات سئو (SEO)" description="در صورت خالی بودن، عنوان و خلاصه محصول استفاده می‌شود.">
+              <FieldGrid cols={2}>
+                <TextField label="عنوان سئو (فارسی)" value={form.metaTitleFa} onChange={(value) => setForm({ ...form, metaTitleFa: value })} />
+                <TextField label="Meta title (English)" dir="ltr" value={form.metaTitleEn} onChange={(value) => setForm({ ...form, metaTitleEn: value })} />
+              </FieldGrid>
+              <FieldGrid cols={2}>
+                <TextAreaField label="توضیحات متا (فارسی)" rows={3} value={form.metaDescriptionFa} onChange={(value) => setForm({ ...form, metaDescriptionFa: value })} />
+                <TextAreaField label="Meta description (English)" dir="ltr" rows={3} value={form.metaDescriptionEn} onChange={(value) => setForm({ ...form, metaDescriptionEn: value })} />
+              </FieldGrid>
+            </FormSection>
+          </TabsContent>
+        </Tabs>
+      </FormDialog>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(next) => { if (!next) setDeleteTarget(null); }}
+        title="حذف محصول؟"
+        description={deleteTarget ? `محصول «${getText(deleteTarget.texts, 'title', 'fa')}» برای همیشه حذف می‌شود.` : undefined}
+        loading={deleting}
+        onConfirm={confirmDelete}
+      />
     </div>
-  );
-}
-
-function cn(...classes: (string | boolean | undefined | null)[]) {
-  return classes.filter(Boolean).join(' ');
-}
-
-function X({ size }: { size?: number }) {
-  return (
-    <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M18 6L6 18" /><path d="M6 6l12 12" />
-    </svg>
   );
 }
