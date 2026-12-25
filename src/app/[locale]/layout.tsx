@@ -1,0 +1,46 @@
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { ThemeProvider } from "@/context/theme-context";
+import { isRtl } from "@/i18n/languages";
+import { type Locale, routing } from "@/i18n/routing";
+import { cn } from "@/utils";
+import { DirectionProvider } from "@base-ui/react/direction-provider";
+import { NextIntlClientProvider } from "next-intl";
+import { setRequestLocale } from "next-intl/server";
+import { notFound } from "next/navigation";
+import "../globals.css";
+
+export function generateStaticParams() {
+  return routing.locales.map((locale) => ({ locale }));
+}
+
+export default async function RootLayout({
+  children,
+  params,
+}: Readonly<{
+  children: React.ReactNode;
+  params: Promise<{ locale: string }>;
+}>) {
+  const { locale } = await params;
+
+  if (!routing.locales.includes(locale as Locale)) {
+    notFound();
+  }
+
+  setRequestLocale(locale);
+
+  const rtl = isRtl(locale as Locale);
+
+  return (
+    <html lang={locale} dir={rtl ? "rtl" : "ltr"}>
+      <body className={cn("relative isolate dark:bg-gray-900")}>
+        <NextIntlClientProvider>
+          <ThemeProvider>
+            <DirectionProvider direction={rtl ? "rtl" : "ltr"}>
+              <TooltipProvider>{children}</TooltipProvider>
+            </DirectionProvider>
+          </ThemeProvider>
+        </NextIntlClientProvider>
+      </body>
+    </html>
+  );
+}

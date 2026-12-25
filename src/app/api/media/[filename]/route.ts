@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { corsHeaders, optionsResponse } from '@/lib/cms-http';
 
 export const runtime = 'nodejs';
 
@@ -9,18 +10,32 @@ export async function GET(
   { params }: { params: Promise<{ filename: string }> }
 ) {
   const { filename } = await params;
-  try {
-    const uploadDirectory = path.resolve(process.env.UPLOAD_DIR || path.join(process.cwd(), 'public', 'uploads'));
-    const filePath = path.join(uploadDirectory, filename);
+  if (!filename || filename !== path.basename(filename) || filename.includes('..')) {
+    return NextResponse.json({ error: 'دسترسی نامعتبر است.' }, { status: 403 });
+  }
 
-    // Security: prevent path traversal
-    if (!filePath.startsWith(uploadDirectory)) {
-      return NextResponse.json({ error: 'دسترسی نامعتبر است.' }, { status: 403 });
+  const directories = Array.from(new Set([
+    process.env.UPLOAD_DIR ? path.resolve(process.env.UPLOAD_DIR) : '',
+    path.resolve(process.cwd(), 'public', 'uploads'),
+    path.resolve('/tmp/uploads'),
+  ].filter(Boolean)));
+
+  try {
+    let fileBuffer: Buffer | null = null;
+    for (const directory of directories) {
+      const filePath = path.join(directory, filename);
+      if (!filePath.startsWith(directory)) continue;
+      try {
+        fileBuffer = await readFile(filePath);
+        break;
+      } catch {
+        // Try the next storage directory.
+      }
+    }
+    if (!fileBuffer) {
+      return NextResponse.json({ error: 'فایل پیدا نشد.' }, { status: 404 });
     }
 
-    const fileBuffer = await readFile(filePath);
-
-    // Determine content type
     const ext = path.extname(filename).toLowerCase();
     const contentTypeMap: Record<string, string> = {
       '.jpg': 'image/jpeg',
@@ -28,14 +43,16 @@ export async function GET(
       '.png': 'image/png',
       '.webp': 'image/webp',
       '.avif': 'image/avif',
+      '.gif': 'image/gif',
       '.mp4': 'video/mp4',
       '.webm': 'video/webm',
       '.pdf': 'application/pdf',
     };
     const contentType = contentTypeMap[ext] || 'application/octet-stream';
 
-    return new NextResponse(fileBuffer, {
+    return new NextResponse(new Uint8Array(fileBuffer), {
       headers: {
+        ...corsHeaders(request),
         'Content-Type': contentType,
         'Cache-Control': 'public, max-age=31536000, immutable',
       },
@@ -43,4 +60,8 @@ export async function GET(
   } catch {
     return NextResponse.json({ error: 'فایل پیدا نشد.' }, { status: 404 });
   }
+}
+
+export function OPTIONS(request: NextRequest) {
+  return optionsResponse(request);
 }

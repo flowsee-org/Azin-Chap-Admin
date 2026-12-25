@@ -18,6 +18,10 @@ const slugify = (value: string) =>
 
 const text = (value: unknown, max = 10000) => String(value ?? '').trim().slice(0, max);
 const optionalId = (value: unknown) => text(value, 100) || null;
+const parsePriority = (value: unknown) => {
+  const parsed = Math.trunc(Number(value));
+  return Number.isFinite(parsed) ? Math.max(-9999, Math.min(9999, parsed)) : 0;
+};
 
 function parseImageIds(value: unknown): string[] | null {
   if (value === undefined) return [];
@@ -117,7 +121,7 @@ export async function GET(request: NextRequest) {
     if (type === 'articles') {
       const [items, categories] = await Promise.all([
         prisma.article.findMany({
-          orderBy: [{ updatedAt: 'desc' }],
+          orderBy: [{ featured: 'desc' }, { priority: 'desc' }, { publishedAt: 'desc' }, { updatedAt: 'desc' }],
           include: { texts: true, category: { include: { texts: true } }, cover: true, tags: true, seo: true },
         }),
         prisma.articleCategory.findMany({ orderBy: { sortOrder: 'asc' }, include: { texts: true } }),
@@ -153,10 +157,11 @@ export async function POST(request: NextRequest) {
       const product = await prisma.product.create({
         data: {
           slug, categoryId: category.id, status: body.status === 'PUBLISHED' ? 'PUBLISHED' : 'DRAFT',
+          specCode: optionalId(body.specCode), sortOrder: Math.max(0, Number(body.sortOrder) || 0),
           featured: Boolean(body.featured), coverId: optionalId(body.coverId),
           texts: { create: [
-            { locale: 'fa', title: titleFa, summary: text(body.summaryFa, 500), description: text(body.descriptionFa, 12000) },
-            ...(text(body.titleEn, 180) ? [{ locale: 'en' as const, title: text(body.titleEn, 180), summary: text(body.summaryEn, 500), description: text(body.descriptionEn, 12000) }] : []),
+            { locale: 'fa', title: titleFa, summary: text(body.summaryFa, 500), description: sanitizeArticleHtml(text(body.descriptionFa, 12000)) },
+            ...(text(body.titleEn, 180) ? [{ locale: 'en' as const, title: text(body.titleEn, 180), summary: text(body.summaryEn, 500), description: sanitizeArticleHtml(text(body.descriptionEn, 12000)) }] : []),
           ] },
           images: { create: imageIds.map((mediaId, index) => ({ mediaId, sortOrder: index })) },
           publishedAt: body.status === 'PUBLISHED' ? new Date() : null,
@@ -171,17 +176,25 @@ export async function POST(request: NextRequest) {
       const titleFa = text(body.titleFa, 180);
       const contentFa = sanitizeArticleHtml(text(body.contentFa, 50000));
       if (!titleFa || !contentFa) return NextResponse.json({ error: 'عنوان و متن مقاله فارسی الزامی است.' }, { status: 400 });
+      const titleEn = text(body.titleEn, 180);
+      const rawContentEn = text(body.contentEn, 50000);
+      const excerptEn = text(body.excerptEn, 500);
+      if ((titleEn || rawContentEn || excerptEn) && (!titleEn || !rawContentEn)) {
+        return NextResponse.json({ error: 'برای نسخه انگلیسی مقاله، عنوان و متن انگلیسی را کامل وارد کنید.' }, { status: 400 });
+      }
+      const hasEnglish = Boolean(titleEn && rawContentEn);
       const category = await ensureArticleCategory(text(body.categoryFa, 100), text(body.categoryEn, 100));
-      const slug = slugify(text(body.slug, 120) || text(body.titleEn, 180) || titleFa);
+      const slug = slugify(text(body.slug, 120) || titleEn || titleFa);
       const status = body.status === 'PUBLISHED' ? 'PUBLISHED' : 'DRAFT';
       const article = await prisma.article.create({
         data: {
           slug, categoryId: category?.id, authorId: admin.id, coverId: optionalId(body.coverId),
           status, readingMinutes: Math.max(1, Math.min(180, Number(body.readingMinutes) || 3)),
+          featured: Boolean(body.featured), priority: parsePriority(body.priority),
           publishedAt: status === 'PUBLISHED' ? new Date() : null,
           texts: { create: [
             { locale: 'fa', title: titleFa, excerpt: text(body.excerptFa, 500), content: contentFa, authorName: text(body.authorName, 100) || admin.name },
-            ...(text(body.titleEn, 180) && text(body.contentEn, 50000) ? [{ locale: 'en' as const, title: text(body.titleEn, 180), excerpt: text(body.excerptEn, 500), content: sanitizeArticleHtml(text(body.contentEn, 50000)), authorName: text(body.authorName, 100) || admin.name }] : []),
+            ...(hasEnglish ? [{ locale: 'en' as const, title: titleEn, excerpt: excerptEn, content: sanitizeArticleHtml(rawContentEn), authorName: text(body.authorName, 100) || admin.name }] : []),
           ] },
           tags: { create: Array.isArray(body.tags) ? Array.from(new Set((body.tags as unknown[]).map((tag) => text(tag, 40)).filter((tag) => tag.length > 0))).slice(0, 12).map((name) => ({ name })) : [] },
           seo: body.metaTitleFa || body.metaTitleEn || body.metaDescriptionFa || body.metaDescriptionEn
@@ -241,10 +254,12 @@ export async function PATCH(request: NextRequest) {
           data: {
             slug: slugify(text(body.slug, 120) || text(body.titleEn, 180) || titleFa),
             categoryId: category.id, status, featured: Boolean(body.featured), coverId: optionalId(body.coverId),
+            sortOrder: body.sortOrder !== undefined ? Math.max(0, Number(body.sortOrder) || 0) : undefined,
+            ...(body.specCode !== undefined ? { specCode: optionalId(body.specCode) } : {}),
             publishedAt: status === 'PUBLISHED' ? new Date() : null,
             texts: { upsert: [
-              { where: { productId_locale: { productId: id, locale: 'fa' } }, create: { locale: 'fa', title: titleFa, summary: text(body.summaryFa, 500), description: text(body.descriptionFa, 12000) }, update: { title: titleFa, summary: text(body.summaryFa, 500), description: text(body.descriptionFa, 12000) } },
-              ...(text(body.titleEn, 180) ? [{ where: { productId_locale: { productId: id, locale: 'en' as const } }, create: { locale: 'en' as const, title: text(body.titleEn, 180), summary: text(body.summaryEn, 500), description: text(body.descriptionEn, 12000) }, update: { title: text(body.titleEn, 180), summary: text(body.summaryEn, 500), description: text(body.descriptionEn, 12000) } }] : []),
+              { where: { productId_locale: { productId: id, locale: 'fa' } }, create: { locale: 'fa', title: titleFa, summary: text(body.summaryFa, 500), description: sanitizeArticleHtml(text(body.descriptionFa, 12000)) }, update: { title: titleFa, summary: text(body.summaryFa, 500), description: sanitizeArticleHtml(text(body.descriptionFa, 12000)) } },
+              ...(text(body.titleEn, 180) ? [{ where: { productId_locale: { productId: id, locale: 'en' as const } }, create: { locale: 'en' as const, title: text(body.titleEn, 180), summary: text(body.summaryEn, 500), description: sanitizeArticleHtml(text(body.descriptionEn, 12000)) }, update: { title: text(body.titleEn, 180), summary: text(body.summaryEn, 500), description: sanitizeArticleHtml(text(body.descriptionEn, 12000)) } }] : []),
             ] },
           },
         });
@@ -262,19 +277,28 @@ export async function PATCH(request: NextRequest) {
       const titleFa = text(body.titleFa, 180);
       const contentFa = sanitizeArticleHtml(text(body.contentFa, 50000));
       if (!titleFa || !contentFa) return NextResponse.json({ error: 'عنوان و متن مقاله الزامی است.' }, { status: 400 });
+      const titleEn = text(body.titleEn, 180);
+      const rawContentEn = text(body.contentEn, 50000);
+      const excerptEn = text(body.excerptEn, 500);
+      if ((titleEn || rawContentEn || excerptEn) && (!titleEn || !rawContentEn)) {
+        return NextResponse.json({ error: 'برای نسخه انگلیسی مقاله، عنوان و متن انگلیسی را کامل وارد کنید.' }, { status: 400 });
+      }
+      const hasEnglish = Boolean(titleEn && rawContentEn);
       const category = await ensureArticleCategory(text(body.categoryFa, 100), text(body.categoryEn, 100));
       const status = body.status === 'PUBLISHED' ? 'PUBLISHED' : 'DRAFT';
+      const existing = await prisma.article.findUnique({ where: { id }, select: { publishedAt: true } });
       const item = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
         await tx.article.update({
           where: { id },
           data: {
-            slug: slugify(text(body.slug, 120) || text(body.titleEn, 180) || titleFa),
+            slug: slugify(text(body.slug, 120) || titleEn || titleFa),
             categoryId: category?.id ?? null, status, coverId: optionalId(body.coverId),
             readingMinutes: Math.max(1, Math.min(180, Number(body.readingMinutes) || 3)),
-            publishedAt: status === 'PUBLISHED' ? new Date() : null,
+            featured: Boolean(body.featured), priority: parsePriority(body.priority),
+            publishedAt: status === 'PUBLISHED' ? (existing?.publishedAt ?? new Date()) : null,
             texts: { upsert: [
               { where: { articleId_locale: { articleId: id, locale: 'fa' } }, create: { locale: 'fa', title: titleFa, excerpt: text(body.excerptFa, 500), content: contentFa, authorName: text(body.authorName, 100) || admin.name }, update: { title: titleFa, excerpt: text(body.excerptFa, 500), content: contentFa, authorName: text(body.authorName, 100) || admin.name } },
-              ...(text(body.titleEn, 180) && text(body.contentEn, 50000) ? [{ where: { articleId_locale: { articleId: id, locale: 'en' as const } }, create: { locale: 'en' as const, title: text(body.titleEn, 180), excerpt: text(body.excerptEn, 500), content: sanitizeArticleHtml(text(body.contentEn, 50000)), authorName: text(body.authorName, 100) || admin.name }, update: { title: text(body.titleEn, 180), excerpt: text(body.excerptEn, 500), content: sanitizeArticleHtml(text(body.contentEn, 50000)), authorName: text(body.authorName, 100) || admin.name } }] : []),
+              ...(hasEnglish ? [{ where: { articleId_locale: { articleId: id, locale: 'en' as const } }, create: { locale: 'en' as const, title: titleEn, excerpt: excerptEn, content: sanitizeArticleHtml(rawContentEn), authorName: text(body.authorName, 100) || admin.name }, update: { title: titleEn, excerpt: excerptEn, content: sanitizeArticleHtml(rawContentEn), authorName: text(body.authorName, 100) || admin.name } }] : []),
             ] },
             tags: { deleteMany: {}, create: Array.isArray(body.tags) ? Array.from(new Set((body.tags as unknown[]).map((tag) => text(tag, 40)).filter((tag) => tag.length > 0))).slice(0, 12).map((name) => ({ name })) : [] },
             seo: { upsert: { create: { metaTitleFa: text(body.metaTitleFa, 180), metaTitleEn: text(body.metaTitleEn, 180), metaDescriptionFa: text(body.metaDescriptionFa, 320), metaDescriptionEn: text(body.metaDescriptionEn, 320) }, update: { metaTitleFa: text(body.metaTitleFa, 180), metaTitleEn: text(body.metaTitleEn, 180), metaDescriptionFa: text(body.metaDescriptionFa, 320), metaDescriptionEn: text(body.metaDescriptionEn, 320) } } },

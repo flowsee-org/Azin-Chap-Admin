@@ -1,0 +1,58 @@
+{
+  "common": {
+    "home": "خانه",
+    "edit": "ویرایش",
+    "close": "بستن",
+    "saveChanges": "ذخیره تغییرات",
+    "viewMore": "مشاهده بیشتر",
+    "delete": "حذف",
+    "filter": "فیلتر",
+    "seeAll": "مشاهده همه",
+    "confirm": "تأیید",
+    "cancel": "انصراف"
+  },
+  "sidebar": {
+    "groups": {
+      "menu": "منوی اصلی",
+      "support": "پشتیبانی",
+      "others": "سایر"
+    },
+    "badges": {
+      "new": "جدید",
+      "pro": "حرفه‌ای"
+    },
+    "items": {
+      "dashboard": "داشبورد",
+      "dashboardHome": "نمای کلی",
+      "inquiries": "درخواست‌های استعلام",
+      "products": "محصولات",
+      "articles": "مقالات",
+      "sections": "بخش‌های سایت"
+    },
+    "widget": {
+      "title": "وب‌سایت آذین چاپ",
+      "description": "محتوای این پنل مستقیماً در وب‌سایت عمومی نمایش داده می‌شود.",
+      "purchaseNow": "مشاهده وب‌سایت"
+    }
+  },
+  "header": {
+    "searchPlaceholder": "جست‌وجو…",
+    "toggleSidebar": "باز و بسته کردن منو",
+    "viewSite": "مشاهده وب‌سایت",
+    "notifications": {
+      "title": "اعلان‌ها",
+      "requestsPermission": "درخواست مجوز برای تغییر",
+      "project": "پروژه",
+      "minAgo": "{count} دقیقه پیش",
+      "hrAgo": "{count} ساعت پیش",
+      "viewAll": "مشاهده همه اعلان‌ها"
+    }
+  },
+  "userDropdown": {
+    "editProfile": "ویرایش پروفایل",
+    "accountSettings": "تنظیمات حساب",
+    "support": "پشتیبانی",
+    "language": "زبان",
+    "signOut": "خروج از حساب"
+  }
+}

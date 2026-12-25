@@ -163,9 +163,11 @@ model Product {
   featured    Boolean       @default(false)
   sortOrder   Int           @default(0)
   minimumOrderQty Int?
+  specCode    String?
   coverId     String?
   category    ProductCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   cover       Media?        @relation("ProductCover", fields: [coverId], references: [id], onDelete: SetNull)
+  portfolioProjects PortfolioProject[] @relation("ProjectProduct")
   texts       ProductText[]
   specs       ProductSpec[]
   features    ProductFeature[]
@@ -268,6 +270,7 @@ model ProductImage {
 model Service {
   id          String        @id @default(cuid())
   slug        String        @unique
+  code        String?
   status      PublishStatus @default(DRAFT)
   featured    Boolean       @default(false)
   sortOrder   Int           @default(0)
@@ -292,6 +295,7 @@ model ServiceText {
   summary    String?
   description String?
   turnaroundTime String?
+  specs      Json?
   service    Service   @relation(fields: [serviceId], references: [id], onDelete: Cascade)
   @@unique([serviceId, locale])
 }
@@ -327,6 +331,8 @@ model Machine {
   features   MachineFeature[]
   services   ServiceMachine[]
   images     MachineImage[]
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
 }
 
 model MachineText {
@@ -336,6 +342,10 @@ model MachineText {
   name      String
   speed     String?
   description String?
+  code      String?
+  category  String?
+  subtitle  String?
+  specs     Json?
   machine    Machine   @relation(fields: [machineId], references: [id], onDelete: Cascade)
   @@unique([machineId, locale])
 }
@@ -414,6 +424,8 @@ model PortfolioProject {
   sortOrder   Int           @default(0)
   coverId     String?
   cover       Media?        @relation("ProjectCover", fields: [coverId], references: [id], onDelete: SetNull)
+  productId   String?
+  product     Product?      @relation("ProjectProduct", fields: [productId], references: [id], onDelete: SetNull)
   texts       ProjectText[]
   clients     ProjectClient[]
   deliverables ProjectDeliverable[]
@@ -432,6 +444,8 @@ model ProjectText {
   summary   String?
   description String?
   industry  String?
+  material  String?
+  clientName String?
   project    PortfolioProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
   @@unique([projectId, locale])
 }
@@ -506,10 +520,12 @@ model Article {
   tags        ArticleTag[]
   seo         ContentSeo?
   readingMinutes Int?
+  featured    Boolean       @default(false)
+  priority    Int           @default(0)
   publishedAt DateTime?
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
-  @@index([status, publishedAt])
+  @@index([status, featured, priority, publishedAt])
 }
 
 model ArticleText {
@@ -553,6 +569,8 @@ model CertificationText {
   title          String
   issuer         String?
   description    String?
+  status         String?
+  scope          String?
   certification   Certification @relation(fields: [certificationId], references: [id], onDelete: Cascade)
   @@unique([certificationId, locale])
 }
@@ -586,6 +604,8 @@ model ContactInquiry {
   status        InquiryStatus @default(NEW)
   source        String        @default("CONTACT_PAGE")
   fullName      String
+  lastName String?
+  subject String?
   companyName   String?
   phoneNumber   String
   email         String?
@@ -738,4 +758,42 @@ model SiteContent {
   data      Json
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Azin Chap CMS (separate content management project)
+// ---------------------------------------------------------------------------
+
+model ContentSection {
+  id            String            @id @default(cuid())
+  key           String            @unique
+  page          String            @default("home")
+  groupFa       String            @default("")
+  groupEn       String?
+  labelFa       String
+  labelEn       String
+  descriptionFa String?
+  descriptionEn String?
+  icon          String?
+  sortOrder     Int               @default(0)
+  active        Boolean           @default(true)
+  dataFa        Json
+  dataEn        Json
+  updatedById   String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  revisions     ContentRevision[]
+  @@index([page, sortOrder])
+}
+
+model ContentRevision {
+  id         String         @id @default(cuid())
+  sectionKey String
+  action     String         @default("UPDATE")
+  dataFa     Json
+  dataEn     Json
+  userId     String?
+  createdAt  DateTime       @default(now())
+  section    ContentSection @relation(fields: [sectionKey], references: [key], onDelete: Cascade)
+  @@index([sectionKey, createdAt])
 }
