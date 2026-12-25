@@ -1,13 +1,37 @@
 import { prisma } from '@/lib/prisma';
+import { sanitizeArticleHtml } from '@/lib/article-html';
 
 export const text = (value: unknown, max = 10000) => String(value ?? '').trim().slice(0, max);
 export const optionalId = (value: unknown, max = 200) => text(value, max) || null;
+export const richText = (value: unknown, max = 12000) => sanitizeArticleHtml(text(value, max));
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+const HTML_TAG_PATTERN = /<\/?[a-z][\w-]*(\s[^>]*)?>/i;
+
+/** Section/site JSON stores rich copy alongside plain labels, so only HTML-like strings are sanitized. */
+export function sanitizeRichStrings(value: unknown): unknown {
+  if (typeof value === 'string') {
+    return HTML_TAG_PATTERN.test(value) ? sanitizeArticleHtml(value) : value;
+  }
+  if (Array.isArray(value)) return value.map(sanitizeRichStrings);
+  if (isRecord(value)) {
+    const result: Record<string, unknown> = {};
+    for (const [key, child] of Object.entries(value)) result[key] = sanitizeRichStrings(child);
+    return result;
+  }
+  return value;
+}
 
 export const jsonSafe = (value: unknown): unknown => {
   if (typeof value === 'bigint') return Number(value);
   if (value instanceof Date) return value.toISOString();
   if (Array.isArray(value)) return value.map(jsonSafe);
   if (value && typeof value === 'object') {
+    // Prisma Decimal instances expose a numeric toJSON(); run it before walking keys
+    // so metrics/coordinates reach the admin UI as numbers instead of internal fields.
+    const toJSON = (value as { toJSON?: unknown }).toJSON;
+    if (typeof toJSON === 'function') return jsonSafe(toJSON.call(value));
     const result: Record<string, unknown> = {};
     for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
       result[key] = jsonSafe(val);
