@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "export DATABASE_URL=\"${DATABASE_URL:-${DATABASE_URL_POOLED:-${PRISMA_DATABASE_URL:-${POSTGRES_URL}}}}\" && prisma generate && if [ \"$VERCEL\" = \"1\" ]; then prisma migrate deploy; fi && next build",
+    "build": "export DATABASE_URL=\"${DATABASE_URL:-${DATABASE_URL_POOLED:-${PRISMA_DATABASE_URL:-${POSTGRES_URL}}}}\" && prisma generate && if [ \"$VERCEL\" = \"1\" ] && [ -n \"$DATABASE_URL\" ] && ! printf \"%s\" \"$DATABASE_URL\" | grep -qE \"127\\.0\\.0\\.1|localhost\"; then prisma migrate deploy; fi && next build",
     "start": "next start",
     "lint": "eslint .",
     "postinstall": "prisma generate"
