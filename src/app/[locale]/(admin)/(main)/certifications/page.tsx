@@ -10,7 +10,8 @@ import {
   AddButton, ConfirmDialog, EmptyBlock, FormDialog, LoadingBlock, Notice, PageHeader,
   RowActions, SearchInput, TableCard, tableCellClass, tableHeadClass, tableRowClass,
 } from '@/components/admin/AdminKit';
-import { FieldGrid, FormSection, SwitchField, TextAreaField, TextField } from '@/components/admin/FormFields';
+import { FieldGrid, FormSection, SwitchField, TextField } from '@/components/admin/FormFields';
+import { RichTextEditor } from '@/components/admin/RichTextEditor';
 import { MediaUploadField } from '@/components/admin/MediaUploadField';
 
 type Form = {
@@ -224,8 +225,8 @@ export default function CertificationsPage() {
           <TextField label="Scope (English)" dir="ltr" value={form.scopeEn} onChange={(value) => setForm({ ...form, scopeEn: value })} />
         </FieldGrid>
         <FieldGrid cols={2}>
-          <TextAreaField label="توضیح فارسی" rows={4} value={form.descriptionFa} onChange={(value) => setForm({ ...form, descriptionFa: value })} />
-          <TextAreaField label="Description (English)" dir="ltr" rows={4} value={form.descriptionEn} onChange={(value) => setForm({ ...form, descriptionEn: value })} />
+          <RichTextEditor label="توضیح فارسی" value={form.descriptionFa} onChange={(value) => setForm({ ...form, descriptionFa: value })} />
+          <RichTextEditor label="Description (English)" dir="ltr" value={form.descriptionEn} onChange={(value) => setForm({ ...form, descriptionEn: value })} />
         </FieldGrid>
         <FormSection title="فایل مدرک">
           <MediaUploadField

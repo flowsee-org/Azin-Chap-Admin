@@ -9,7 +9,8 @@ import {
   AddButton, ConfirmDialog, EmptyBlock, FormDialog, LoadingBlock, Notice, PageHeader,
   RowActions, SearchInput, TableCard, tableCellClass, tableHeadClass, tableRowClass,
 } from '@/components/admin/AdminKit';
-import { FieldGrid, TextAreaField, TextField } from '@/components/admin/FormFields';
+import { FieldGrid, TextField } from '@/components/admin/FormFields';
+import { RichTextEditor } from '@/components/admin/RichTextEditor';
 
 type Form = { nameFa: string; nameEn: string; slug: string; descriptionFa: string; descriptionEn: string };
 const emptyForm = (): Form => ({ nameFa: '', nameEn: '', slug: '', descriptionFa: '', descriptionEn: '' });
@@ -170,8 +171,8 @@ export default function FinishingOptionsPage() {
         </FieldGrid>
         <TextField label="نامک (Slug)" dir="ltr" value={form.slug} onChange={(value) => setForm({ ...form, slug: value })} />
         <FieldGrid cols={2}>
-          <TextAreaField label="توضیح فارسی" rows={3} value={form.descriptionFa} onChange={(value) => setForm({ ...form, descriptionFa: value })} />
-          <TextAreaField label="Description (English)" dir="ltr" rows={3} value={form.descriptionEn} onChange={(value) => setForm({ ...form, descriptionEn: value })} />
+          <RichTextEditor label="توضیح فارسی" value={form.descriptionFa} onChange={(value) => setForm({ ...form, descriptionFa: value })} />
+          <RichTextEditor label="Description (English)" dir="ltr" value={form.descriptionEn} onChange={(value) => setForm({ ...form, descriptionEn: value })} />
         </FieldGrid>
       </FormDialog>
 

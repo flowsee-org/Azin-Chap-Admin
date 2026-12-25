@@ -21,7 +21,8 @@ import {
   tableHeadClass,
   tableRowClass,
 } from '@/components/admin/AdminKit';
-import { FieldGrid, SwitchField, TextAreaField, TextField } from '@/components/admin/FormFields';
+import { FieldGrid, SwitchField, TextField } from '@/components/admin/FormFields';
+import { RichTextEditor } from '@/components/admin/RichTextEditor';
 
 type CategoryForm = {
   nameFa: string; nameEn: string; slug: string; descriptionFa: string; descriptionEn: string;
@@ -232,8 +233,8 @@ export function CategoryManager({
           <TextField label="ترتیب نمایش" type="number" min={0} dir="ltr" value={form.sortOrder} onChange={(value) => setForm({ ...form, sortOrder: value })} />
         </FieldGrid>
         <FieldGrid cols={2}>
-          <TextAreaField label="توضیح فارسی" rows={3} value={form.descriptionFa} onChange={(value) => setForm({ ...form, descriptionFa: value })} />
-          <TextAreaField label="Description (English)" dir="ltr" rows={3} value={form.descriptionEn} onChange={(value) => setForm({ ...form, descriptionEn: value })} />
+          <RichTextEditor label="توضیح فارسی" value={form.descriptionFa} onChange={(value) => setForm({ ...form, descriptionFa: value })} />
+          <RichTextEditor label="Description (English)" dir="ltr" value={form.descriptionEn} onChange={(value) => setForm({ ...form, descriptionEn: value })} />
         </FieldGrid>
         {kind === 'product' ? (
           <SwitchField label="دسته‌بندی فعال" description="دسته‌بندی‌های غیرفعال در فیلترهای وب‌سایت نمایش داده نمی‌شوند." checked={form.active} onChange={(checked) => setForm({ ...form, active: checked })} />

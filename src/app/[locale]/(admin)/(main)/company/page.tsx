@@ -17,6 +17,7 @@ import {
   TextAreaField,
   TextField,
 } from '@/components/admin/FormFields';
+import { RichTextEditor } from '@/components/admin/RichTextEditor';
 import { MediaUploadField } from '@/components/admin/MediaUploadField';
 
 type Contact = { type: string; label: string; value: string; isPrimary: boolean; isPublic: boolean };
@@ -286,20 +287,20 @@ export default function CompanyPage() {
                   <TextField label="Tagline (English)" dir="ltr" value={form.taglineEn} onChange={(value) => setForm({ ...form, taglineEn: value })} />
                 </FieldGrid>
                 <FieldGrid cols={2}>
-                  <TextAreaField label="درباره شرکت — کوتاه (فارسی)" rows={3} value={form.aboutShortFa} onChange={(value) => setForm({ ...form, aboutShortFa: value })} />
-                  <TextAreaField label="About — short (English)" dir="ltr" rows={3} value={form.aboutShortEn} onChange={(value) => setForm({ ...form, aboutShortEn: value })} />
+                  <RichTextEditor label="درباره شرکت — کوتاه (فارسی)" value={form.aboutShortFa} onChange={(value) => setForm({ ...form, aboutShortFa: value })} />
+                  <RichTextEditor label="About — short (English)" dir="ltr" value={form.aboutShortEn} onChange={(value) => setForm({ ...form, aboutShortEn: value })} />
                 </FieldGrid>
                 <FieldGrid cols={2}>
-                  <TextAreaField label="درباره شرکت — کامل (فارسی)" rows={5} value={form.aboutLongFa} onChange={(value) => setForm({ ...form, aboutLongFa: value })} />
-                  <TextAreaField label="About — full (English)" dir="ltr" rows={5} value={form.aboutLongEn} onChange={(value) => setForm({ ...form, aboutLongEn: value })} />
+                  <RichTextEditor label="درباره شرکت — کامل (فارسی)" value={form.aboutLongFa} onChange={(value) => setForm({ ...form, aboutLongFa: value })} />
+                  <RichTextEditor label="About — full (English)" dir="ltr" value={form.aboutLongEn} onChange={(value) => setForm({ ...form, aboutLongEn: value })} />
                 </FieldGrid>
                 <FieldGrid cols={2}>
-                  <TextAreaField label="ماموریت (فارسی)" rows={3} value={form.missionFa} onChange={(value) => setForm({ ...form, missionFa: value })} />
-                  <TextAreaField label="Mission (English)" dir="ltr" rows={3} value={form.missionEn} onChange={(value) => setForm({ ...form, missionEn: value })} />
+                  <RichTextEditor label="ماموریت (فارسی)" value={form.missionFa} onChange={(value) => setForm({ ...form, missionFa: value })} />
+                  <RichTextEditor label="Mission (English)" dir="ltr" value={form.missionEn} onChange={(value) => setForm({ ...form, missionEn: value })} />
                 </FieldGrid>
                 <FieldGrid cols={2}>
-                  <TextAreaField label="چشم‌انداز (فارسی)" rows={3} value={form.visionFa} onChange={(value) => setForm({ ...form, visionFa: value })} />
-                  <TextAreaField label="Vision (English)" dir="ltr" rows={3} value={form.visionEn} onChange={(value) => setForm({ ...form, visionEn: value })} />
+                  <RichTextEditor label="چشم‌انداز (فارسی)" value={form.visionFa} onChange={(value) => setForm({ ...form, visionFa: value })} />
+                  <RichTextEditor label="Vision (English)" dir="ltr" value={form.visionEn} onChange={(value) => setForm({ ...form, visionEn: value })} />
                 </FieldGrid>
               </FormSection>
             </Card>

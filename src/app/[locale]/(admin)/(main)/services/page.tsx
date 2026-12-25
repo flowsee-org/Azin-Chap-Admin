@@ -14,6 +14,7 @@ import {
 import {
   FieldGrid, FormSection, MultiSelectField, SelectField, SwitchField, TextAreaField, TextField, TextPairList, type TextPair,
 } from '@/components/admin/FormFields';
+import { RichTextEditor } from '@/components/admin/RichTextEditor';
 import { MediaUploadField, GalleryUploadField } from '@/components/admin/MediaUploadField';
 
 type Form = {
@@ -262,8 +263,8 @@ export default function ServicesPage() {
               <TextAreaField label="Summary (English)" dir="ltr" rows={3} value={form.summaryEn} onChange={(value) => setForm({ ...form, summaryEn: value })} />
             </FieldGrid>
             <FieldGrid cols={2}>
-              <TextAreaField label="توضیحات فارسی" rows={5} value={form.descriptionFa} onChange={(value) => setForm({ ...form, descriptionFa: value })} />
-              <TextAreaField label="Description (English)" dir="ltr" rows={5} value={form.descriptionEn} onChange={(value) => setForm({ ...form, descriptionEn: value })} />
+              <RichTextEditor label="توضیحات فارسی" value={form.descriptionFa} onChange={(value) => setForm({ ...form, descriptionFa: value })} />
+              <RichTextEditor label="Description (English)" dir="ltr" value={form.descriptionEn} onChange={(value) => setForm({ ...form, descriptionEn: value })} />
             </FieldGrid>
           </TabsContent>
 
