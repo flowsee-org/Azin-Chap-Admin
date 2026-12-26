@@ -1,18 +1,16 @@
 # Azin Chap Admin
 
-پنل مدیریت وب‌سایت آذین چاپ البرز، ساخته‌شده روی قالب TailAdmin (Next.js) با
-رابط فارسی و راست‌چین. این پنل با همان دیتابیس و APIهای مدیریت وب‌سایت کار
-می‌کند و به‌صورت مستقل روی Vercel deploy می‌شود.
+Admin panel for the Azin Chap Alborz website, built on the TailAdmin (Next.js) template with a Persian RTL interface. It works against the same database and admin APIs as the website and is deployed independently on Vercel.
 
-- ورود: `/login`
-- داشبورد: `/`
-- درخواست‌های استعلام: `/inquiries`
-- محصولات: `/products`
-- مقالات: `/articles`
-- بخش‌های سایت: `/sections`
-- بررسی نشست: `/api/admin/session`
+- Login: `/login`
+- Dashboard: `/`
+- Quote inquiries: `/inquiries`
+- Products: `/products`
+- Articles: `/articles`
+- Site sections: `/sections`
+- Session check: `/api/admin/session`
 
-## توسعه محلی
+## Local Development
 
 ```bash
 cp .env.example .env.local
@@ -21,21 +19,18 @@ npx prisma generate
 npm run dev
 ```
 
-پنل به‌صورت محلی روی http://localhost:3000 اجرا می‌شود.
+The panel runs locally at http://localhost:3000.
 
-## متغیرهای محیطی
+## Environment Variables
 
-- `DATABASE_URL` — اتصال دیتابیس مشترک (در Vercel می‌تواند از
-  `DATABASE_URL_POOLED`، `PRISMA_DATABASE_URL` یا `POSTGRES_URL` تأمین شود)
-- `ADMIN_SETUP_KEY` — فقط برای ساخت اولین مدیر از طریق
+- `DATABASE_URL` — shared database connection (on Vercel it can be provided by
+  `DATABASE_URL_POOLED`, `PRISMA_DATABASE_URL` or `POSTGRES_URL`)
+- `ADMIN_SETUP_KEY` — only used to create the first admin via
   `POST /api/admin/bootstrap`
-- `NEXT_PUBLIC_SITE_URL` — نشانی وب‌سایت عمومی برای لینک «مشاهده وب‌سایت»
-  و پیش‌نمایش دارایی‌ها
+- `NEXT_PUBLIC_SITE_URL` — public website URL for the "View website" link
+  and asset previews
 
-## Deploy روی Vercel
+## Deployment on Vercel
 
-- Build command به‌صورت خودکار `prisma generate` و در محیط Vercel
-  `prisma migrate deploy` را اجرا می‌کند.
-- فایل‌های آپلودشده در مسیر `public/uploads` ذخیره می‌شوند؛ در Vercel این
-  حافظه ephemeral است (همان محدودیت پنل فعلی). برای تولید، آپلود دائمی
-  نیازمند object storage است.
+- The build command automatically runs `prisma generate`, and `prisma migrate deploy` in the Vercel environment.
+- Uploaded files are stored under `public/uploads`; on Vercel this storage is ephemeral (the same limitation as the current panel). For production, uploads require object storage.
