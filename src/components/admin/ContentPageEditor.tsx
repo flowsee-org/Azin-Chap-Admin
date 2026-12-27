@@ -2,14 +2,23 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Award,
+  Briefcase,
+  Building2,
   CheckCircle2,
   Code2,
   Eye,
+  Factory,
+  Globe,
   History,
+  Home,
   LoaderCircle,
+  Newspaper,
+  Package,
+  Phone,
   RotateCcw,
   Save,
-  ShieldCheck,
+  type LucideIcon,
 } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -22,6 +31,7 @@ import { formatDateTimeFa } from '@/lib/admin-format';
 import { CONTENT_PAGES, SECTION_DEF_MAP } from '@/lib/sections-registry';
 import { SectionFieldEditor } from '@/components/admin/SectionFieldEditor';
 import { ConfirmDialog, Notice, PageHeader } from '@/components/admin/AdminKit';
+import { useContentDirty } from '@/components/admin/ContentDirtyContext';
 import { SwitchField } from '@/components/admin/FormFields';
 import { cn } from '@/utils';
 
@@ -50,8 +60,22 @@ type Revision = {
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://azin-chap-newui.vercel.app';
 
+const PAGE_ICONS: Record<string, LucideIcon> = {
+  global: Globe,
+  home: Home,
+  about: Building2,
+  products: Package,
+  portfolio: Briefcase,
+  blog: Newspaper,
+  certifications: Award,
+  capabilities: Factory,
+  contact: Phone,
+};
+
 export function ContentPageEditor({ page }: { page: string }) {
   const pageDef = CONTENT_PAGES.find((item) => item.page === page);
+  const PageIcon = PAGE_ICONS[page] ?? Globe;
+  const { setDirty } = useContentDirty();
   const [sections, setSections] = useState<Section[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedKey, setSelectedKey] = useState('');
@@ -69,6 +93,7 @@ export function ContentPageEditor({ page }: { page: string }) {
   const [revisions, setRevisions] = useState<Revision[]>([]);
   const [loadingRevisions, setLoadingRevisions] = useState(false);
   const [pendingRestore, setPendingRestore] = useState<Revision | null>(null);
+  const [pendingSection, setPendingSection] = useState<Section | null>(null);
 
   const loadRevisions = useCallback(async (key: string) => {
     if (!key) return;
@@ -100,16 +125,10 @@ export function ContentPageEditor({ page }: { page: string }) {
     setLoading(true);
     setError('');
     try {
-      const response = await fetch(`${BASE_PATH}/api/admin/sections`, { cache: 'no-store' });
+      const response = await fetch(`${BASE_PATH}/api/admin/sections?page=${encodeURIComponent(page)}`, { cache: 'no-store' });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload?.error || 'بارگذاری محتوای صفحه انجام نشد.');
-      const allItems: Section[] = payload.items || [];
-      const pageKeys = new Set(
-        Object.values(SECTION_DEF_MAP)
-          .filter((def) => def.page === page)
-          .map((def) => def.key),
-      );
-      const items = allItems.filter((item) => item.page === page || pageKeys.has(item.key));
+      const items: Section[] = payload.items || [];
       setSections(items);
       const next = (keepKey && items.find((item) => item.key === keepKey)) || items[0];
       if (next) applySection(next);
@@ -133,6 +152,40 @@ export function ContentPageEditor({ page }: { page: string }) {
     () => sections.find((section) => section.key === selectedKey) || null,
     [sections, selectedKey],
   );
+
+  const isDirty = useMemo(() => {
+    if (!selected) return false;
+    return (
+      active !== selected.active ||
+      JSON.stringify(dataFa) !== JSON.stringify(selected.dataFa || {}) ||
+      JSON.stringify(dataEn) !== JSON.stringify(selected.dataEn || {})
+    );
+  }, [selected, active, dataFa, dataEn]);
+
+  useEffect(() => {
+    setDirty(isDirty);
+  }, [isDirty, setDirty]);
+
+  useEffect(() => () => setDirty(false), [setDirty]);
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const handler = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [isDirty]);
+
+  const requestApplySection = (section: Section) => {
+    if (section.key === selectedKey) return;
+    if (isDirty) {
+      setPendingSection(section);
+      return;
+    }
+    applySection(section);
+  };
 
   const enterRawMode = () => {
     setRawFa(JSON.stringify(dataFa, null, 2));
@@ -246,7 +299,7 @@ export function ContentPageEditor({ page }: { page: string }) {
       <PageHeader
         title={pageDef.titleFa}
         description={pageDef.descriptionFa}
-        icon={<ShieldCheck className="size-6" />}
+        icon={<PageIcon className="size-6" />}
         actions={
           <a
             href={SITE_URL}
@@ -281,7 +334,7 @@ export function ContentPageEditor({ page }: { page: string }) {
                   <button
                     key={section.key}
                     type="button"
-                    onClick={() => applySection(section)}
+                    onClick={() => requestApplySection(section)}
                     className={cn(
                       'flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-start text-[13px] font-medium transition-colors',
                       isSelected
@@ -319,6 +372,12 @@ export function ContentPageEditor({ page }: { page: string }) {
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  {isDirty ? (
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400">
+                      <span className="size-2 rounded-full bg-amber-500" />
+                      تغییرات ذخیره‌نشده
+                    </span>
+                  ) : null}
                   <Button type="button" variant="outline" size="sm" onClick={() => (rawMode ? setRawMode(false) : enterRawMode())}>
                     <Code2 /> {rawMode ? 'ویرایش فرم' : 'ویرایش JSON'}
                   </Button>
@@ -390,10 +449,14 @@ export function ContentPageEditor({ page }: { page: string }) {
                       <TabsTrigger value="en">English version</TabsTrigger>
                     </TabsList>
                     <TabsContent value="fa" dir="rtl" className="flex flex-col gap-4 pt-2">
-                      <SectionFieldEditor value={dataFa} onChange={setDataFa} siteUrl={SITE_URL} richTextDir="rtl" />
+                      {langTab === 'fa' ? (
+                        <SectionFieldEditor value={dataFa} onChange={setDataFa} siteUrl={SITE_URL} richTextDir="rtl" />
+                      ) : null}
                     </TabsContent>
                     <TabsContent value="en" dir="ltr" className="flex flex-col gap-4 pt-2 font-en">
-                      <SectionFieldEditor value={dataEn} onChange={setDataEn} siteUrl={SITE_URL} richTextDir="ltr" />
+                      {langTab === 'en' ? (
+                        <SectionFieldEditor value={dataEn} onChange={setDataEn} siteUrl={SITE_URL} richTextDir="ltr" />
+                      ) : null}
                     </TabsContent>
                   </Tabs>
                 )}
@@ -436,6 +499,20 @@ export function ContentPageEditor({ page }: { page: string }) {
           )}
         </Card>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingSection)}
+        onOpenChange={(open) => { if (!open) setPendingSection(null); }}
+        title="تغییرات ذخیره‌نشده از دست می‌رود؟"
+        description={pendingSection ? `بخش «${pendingSection.labelFa}» را باز کنید؟ تغییرات فعلی این بخش ذخیره نشده و از بین می‌رود.` : undefined}
+        confirmLabel="ادامه"
+        onConfirm={() => {
+          if (!pendingSection) return;
+          const section = pendingSection;
+          setPendingSection(null);
+          applySection(section);
+        }}
+      />
 
       <ConfirmDialog
         open={Boolean(pendingRestore)}

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isSameOrigin, requireAdmin } from '@/lib/admin-auth';
 import { prisma } from '@/lib/prisma';
 import { sanitizeRichStrings } from '@/lib/admin-route-utils';
+import { SECTION_DEF_MAP } from '@/lib/sections-registry';
 import type { Prisma } from '@prisma/client';
 
 export const runtime = 'nodejs';
@@ -35,6 +36,17 @@ export async function GET(request: NextRequest) {
       });
       if (!section) return NextResponse.json({ error: 'بخش موردنظر پیدا نشد.' }, { status: 404 });
       return NextResponse.json(jsonSafe({ item: section }));
+    }
+    const page = text(request.nextUrl.searchParams.get('page'), 80);
+    if (page) {
+      const defKeys = Object.values(SECTION_DEF_MAP)
+        .filter((def) => def.page === page)
+        .map((def) => def.key);
+      const items = await prisma.contentSection.findMany({
+        where: { OR: [{ page }, { key: { in: defKeys } }] },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      });
+      return NextResponse.json(jsonSafe({ items }));
     }
     const items = await prisma.contentSection.findMany({
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
