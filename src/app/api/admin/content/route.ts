@@ -11,6 +11,7 @@ import {
   parseOptionalInt,
   parsePairedSpecs,
   parseTextPairs,
+  richText,
   slugify,
   text,
 } from '@/lib/admin-route-utils';
@@ -269,8 +270,8 @@ export async function POST(request: NextRequest) {
           coverId: optionalId(body.coverId),
           texts: {
             create: [
-              { locale: 'fa', title: titleFa, summary: text(body.summaryFa, 500), description: sanitizeArticleHtml(text(body.descriptionFa, 12000)) },
-              ...(titleEn ? [{ locale: 'en' as const, title: titleEn, summary: text(body.summaryEn, 500), description: sanitizeArticleHtml(text(body.descriptionEn, 12000)) }] : []),
+              { locale: 'fa', title: titleFa, summary: richText(body.summaryFa, 2000), description: sanitizeArticleHtml(text(body.descriptionFa, 12000)) },
+              ...(titleEn ? [{ locale: 'en' as const, title: titleEn, summary: richText(body.summaryEn, 2000), description: sanitizeArticleHtml(text(body.descriptionEn, 12000)) }] : []),
             ],
           },
           images: {
@@ -349,8 +350,8 @@ export async function POST(request: NextRequest) {
           logoId: optionalId(body.logoId),
           industryFa: text(body.industryFa, 120),
           industryEn: text(body.industryEn, 120),
-          descriptionFa: text(body.descriptionFa, 1000),
-          descriptionEn: text(body.descriptionEn, 1000),
+          descriptionFa: richText(body.descriptionFa),
+          descriptionEn: richText(body.descriptionEn),
           featured: Boolean(body.featured),
           active: body.active !== false,
           sortOrder: Math.max(0, Number(body.sortOrder) || 0),
@@ -416,14 +417,14 @@ export async function PATCH(request: NextRequest) {
               upsert: [
                 {
                   where: { productId_locale: { productId: id, locale: 'fa' } },
-                  create: { locale: 'fa', title: titleFa, summary: text(body.summaryFa, 500), description: sanitizeArticleHtml(text(body.descriptionFa, 12000)) },
-                  update: { title: titleFa, summary: text(body.summaryFa, 500), description: sanitizeArticleHtml(text(body.descriptionFa, 12000)) },
+                  create: { locale: 'fa', title: titleFa, summary: richText(body.summaryFa, 2000), description: sanitizeArticleHtml(text(body.descriptionFa, 12000)) },
+                  update: { title: titleFa, summary: richText(body.summaryFa, 2000), description: sanitizeArticleHtml(text(body.descriptionFa, 12000)) },
                 },
                 ...(titleEn
                   ? [{
                       where: { productId_locale: { productId: id, locale: 'en' as const } },
-                      create: { locale: 'en' as const, title: titleEn, summary: text(body.summaryEn, 500), description: sanitizeArticleHtml(text(body.descriptionEn, 12000)) },
-                      update: { title: titleEn, summary: text(body.summaryEn, 500), description: sanitizeArticleHtml(text(body.descriptionEn, 12000)) },
+                      create: { locale: 'en' as const, title: titleEn, summary: richText(body.summaryEn, 2000), description: sanitizeArticleHtml(text(body.descriptionEn, 12000)) },
+                      update: { title: titleEn, summary: richText(body.summaryEn, 2000), description: sanitizeArticleHtml(text(body.descriptionEn, 12000)) },
                     }]
                   : []),
               ],
@@ -534,8 +535,8 @@ export async function PATCH(request: NextRequest) {
           logoId: optionalId(body.logoId),
           industryFa: text(body.industryFa, 120),
           industryEn: text(body.industryEn, 120),
-          descriptionFa: text(body.descriptionFa, 1000),
-          descriptionEn: text(body.descriptionEn, 1000),
+          descriptionFa: richText(body.descriptionFa),
+          descriptionEn: richText(body.descriptionEn),
           featured: Boolean(body.featured),
           active: body.active !== false,
           sortOrder: Math.max(0, Number(body.sortOrder) || 0),

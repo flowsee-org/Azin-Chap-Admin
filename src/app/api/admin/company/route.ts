@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isSameOrigin, requireAdmin } from '@/lib/admin-auth';
 import { prisma } from '@/lib/prisma';
+import { richText } from '@/lib/admin-route-utils';
 import type { Prisma } from '@prisma/client';
 
 export const runtime = 'nodejs';
@@ -75,13 +76,13 @@ export async function PATCH(request: NextRequest) {
       await Promise.all([
         tx.companyText.upsert({
           where: { companyId_locale: { companyId: existing.id, locale: 'fa' } },
-          create: { companyId: existing.id, locale: 'fa', tagline: optionalId(body.taglineFa), aboutShort: optionalId(body.aboutShortFa), aboutLong: optionalId(body.aboutLongFa), mission: optionalId(body.missionFa), vision: optionalId(body.visionFa) },
-          update: { tagline: optionalId(body.taglineFa), aboutShort: optionalId(body.aboutShortFa), aboutLong: optionalId(body.aboutLongFa), mission: optionalId(body.missionFa), vision: optionalId(body.visionFa) },
+          create: { companyId: existing.id, locale: 'fa', tagline: optionalId(body.taglineFa), aboutShort: richText(body.aboutShortFa) || null, aboutLong: richText(body.aboutLongFa) || null, mission: richText(body.missionFa) || null, vision: richText(body.visionFa) || null },
+          update: { tagline: optionalId(body.taglineFa), aboutShort: richText(body.aboutShortFa) || null, aboutLong: richText(body.aboutLongFa) || null, mission: richText(body.missionFa) || null, vision: richText(body.visionFa) || null },
         }),
         tx.companyText.upsert({
           where: { companyId_locale: { companyId: existing.id, locale: 'en' } },
-          create: { companyId: existing.id, locale: 'en', tagline: optionalId(body.taglineEn), aboutShort: optionalId(body.aboutShortEn), aboutLong: optionalId(body.aboutLongEn), mission: optionalId(body.missionEn), vision: optionalId(body.visionEn) },
-          update: { tagline: optionalId(body.taglineEn), aboutShort: optionalId(body.aboutShortEn), aboutLong: optionalId(body.aboutLongEn), mission: optionalId(body.missionEn), vision: optionalId(body.visionEn) },
+          create: { companyId: existing.id, locale: 'en', tagline: optionalId(body.taglineEn), aboutShort: richText(body.aboutShortEn) || null, aboutLong: richText(body.aboutLongEn) || null, mission: richText(body.missionEn) || null, vision: richText(body.visionEn) || null },
+          update: { tagline: optionalId(body.taglineEn), aboutShort: richText(body.aboutShortEn) || null, aboutLong: richText(body.aboutLongEn) || null, mission: richText(body.missionEn) || null, vision: richText(body.visionEn) || null },
         }),
       ]);
 

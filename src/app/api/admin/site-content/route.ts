@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isSameOrigin, requireAdmin } from '@/lib/admin-auth';
 import { prisma } from '@/lib/prisma';
+import { sanitizeRichStrings } from '@/lib/admin-route-utils';
+import type { Prisma } from '@prisma/client';
 
 export const runtime = 'nodejs';
 
@@ -44,7 +46,7 @@ export async function PATCH(request: NextRequest) {
     if (!isSameOrigin(request)) return NextResponse.json({ error: 'درخواست نامعتبر است.' }, { status: 403 });
     const body = await request.json();
     const key = text(body.key, 100);
-    const data = body.data;
+    const data = sanitizeRichStrings(body.data ?? {}) as Prisma.InputJsonValue;
     if (!key) return NextResponse.json({ error: 'کلید محتوا الزامی است.' }, { status: 400 });
 
     const item = await prisma.siteContent.upsert({

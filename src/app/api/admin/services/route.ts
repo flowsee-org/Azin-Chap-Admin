@@ -10,6 +10,7 @@ import {
   parseIdList,
   parseSpecs,
   parseTextPairs,
+  richText,
   slugify,
   text,
 } from '@/lib/admin-route-utils';
@@ -103,8 +104,8 @@ export async function POST(request: NextRequest) {
         publishedAt: status === 'PUBLISHED' ? new Date() : null,
         texts: {
           create: [
-            { locale: 'fa', title: titleFa, summary: text(body.summaryFa, 500), description: text(body.descriptionFa, 12000), turnaroundTime: optionalId(body.turnaroundTimeFa, 200), specs: parseSpecs(body.specsFa) },
-            ...(titleEn ? [{ locale: 'en' as const, title: titleEn, summary: text(body.summaryEn, 500), description: text(body.descriptionEn, 12000), turnaroundTime: optionalId(body.turnaroundTimeEn, 200), specs: parseSpecs(body.specsEn) }] : []),
+            { locale: 'fa', title: titleFa, summary: richText(body.summaryFa, 2000), description: richText(body.descriptionFa), turnaroundTime: optionalId(body.turnaroundTimeFa, 200), specs: parseSpecs(body.specsFa) },
+            ...(titleEn ? [{ locale: 'en' as const, title: titleEn, summary: richText(body.summaryEn, 2000), description: richText(body.descriptionEn), turnaroundTime: optionalId(body.turnaroundTimeEn, 200), specs: parseSpecs(body.specsEn) }] : []),
           ],
         },
         capabilities: { create: capabilityCreates(body.capabilities) },
@@ -158,13 +159,13 @@ export async function PATCH(request: NextRequest) {
             upsert: [
               {
                 where: { serviceId_locale: { serviceId: id, locale: 'fa' as const } },
-                create: { locale: 'fa' as const, title: titleFa, summary: text(body.summaryFa, 500), description: text(body.descriptionFa, 12000), turnaroundTime: optionalId(body.turnaroundTimeFa, 200), specs: parseSpecs(body.specsFa) },
-                update: { title: titleFa, summary: text(body.summaryFa, 500), description: text(body.descriptionFa, 12000), turnaroundTime: optionalId(body.turnaroundTimeFa, 200), specs: parseSpecs(body.specsFa) },
+                create: { locale: 'fa' as const, title: titleFa, summary: richText(body.summaryFa, 2000), description: richText(body.descriptionFa), turnaroundTime: optionalId(body.turnaroundTimeFa, 200), specs: parseSpecs(body.specsFa) },
+                update: { title: titleFa, summary: richText(body.summaryFa, 2000), description: richText(body.descriptionFa), turnaroundTime: optionalId(body.turnaroundTimeFa, 200), specs: parseSpecs(body.specsFa) },
               },
               ...(titleEn ? [{
                 where: { serviceId_locale: { serviceId: id, locale: 'en' as const } },
-                create: { locale: 'en' as const, title: titleEn, summary: text(body.summaryEn, 500), description: text(body.descriptionEn, 12000), turnaroundTime: optionalId(body.turnaroundTimeEn, 200), specs: parseSpecs(body.specsEn) },
-                update: { title: titleEn, summary: text(body.summaryEn, 500), description: text(body.descriptionEn, 12000), turnaroundTime: optionalId(body.turnaroundTimeEn, 200), specs: parseSpecs(body.specsEn) },
+                create: { locale: 'en' as const, title: titleEn, summary: richText(body.summaryEn, 2000), description: richText(body.descriptionEn), turnaroundTime: optionalId(body.turnaroundTimeEn, 200), specs: parseSpecs(body.specsEn) },
+                update: { title: titleEn, summary: richText(body.summaryEn, 2000), description: richText(body.descriptionEn), turnaroundTime: optionalId(body.turnaroundTimeEn, 200), specs: parseSpecs(body.specsEn) },
               }] : []),
             ],
           },

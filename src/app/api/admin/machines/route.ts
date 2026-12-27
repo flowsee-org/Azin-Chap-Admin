@@ -10,6 +10,7 @@ import {
   parseIdList,
   parseSpecs,
   parseTextPairs,
+  richText,
   slugify,
   text,
 } from '@/lib/admin-route-utils';
@@ -85,8 +86,8 @@ export async function POST(request: NextRequest) {
         sortOrder: Math.max(0, Number(body.sortOrder) || 0),
         texts: {
           create: [
-            { locale: 'fa', name: nameFa, speed: optionalId(body.speedFa, 200), description: text(body.descriptionFa, 12000), code: optionalId(body.code, 100), category: optionalId(body.categoryFa, 120), subtitle: optionalId(body.subtitleFa, 300), specs: parseSpecs(body.specsFa) },
-            ...(nameEn ? [{ locale: 'en' as const, name: nameEn, speed: optionalId(body.speedEn, 200), description: text(body.descriptionEn, 12000), code: optionalId(body.code, 100), category: optionalId(body.categoryEn, 120), subtitle: optionalId(body.subtitleEn, 300), specs: parseSpecs(body.specsEn) }] : []),
+            { locale: 'fa', name: nameFa, speed: optionalId(body.speedFa, 200), description: richText(body.descriptionFa), code: optionalId(body.code, 100), category: optionalId(body.categoryFa, 120), subtitle: optionalId(body.subtitleFa, 300), specs: parseSpecs(body.specsFa) },
+            ...(nameEn ? [{ locale: 'en' as const, name: nameEn, speed: optionalId(body.speedEn, 200), description: richText(body.descriptionEn), code: optionalId(body.code, 100), category: optionalId(body.categoryEn, 120), subtitle: optionalId(body.subtitleEn, 300), specs: parseSpecs(body.specsEn) }] : []),
           ],
         },
         features: { create: featureData(body.features) },
@@ -138,13 +139,13 @@ export async function PATCH(request: NextRequest) {
             upsert: [
               {
                 where: { machineId_locale: { machineId: id, locale: 'fa' as const } },
-                create: { locale: 'fa' as const, name: nameFa, speed: optionalId(body.speedFa, 200), description: text(body.descriptionFa, 12000), code: optionalId(body.code, 100), category: optionalId(body.categoryFa, 120), subtitle: optionalId(body.subtitleFa, 300), specs: parseSpecs(body.specsFa) },
-                update: { name: nameFa, speed: optionalId(body.speedFa, 200), description: text(body.descriptionFa, 12000), code: optionalId(body.code, 100), category: optionalId(body.categoryFa, 120), subtitle: optionalId(body.subtitleFa, 300), specs: parseSpecs(body.specsFa) },
+                create: { locale: 'fa' as const, name: nameFa, speed: optionalId(body.speedFa, 200), description: richText(body.descriptionFa), code: optionalId(body.code, 100), category: optionalId(body.categoryFa, 120), subtitle: optionalId(body.subtitleFa, 300), specs: parseSpecs(body.specsFa) },
+                update: { name: nameFa, speed: optionalId(body.speedFa, 200), description: richText(body.descriptionFa), code: optionalId(body.code, 100), category: optionalId(body.categoryFa, 120), subtitle: optionalId(body.subtitleFa, 300), specs: parseSpecs(body.specsFa) },
               },
               ...(nameEn ? [{
                 where: { machineId_locale: { machineId: id, locale: 'en' as const } },
-                create: { locale: 'en' as const, name: nameEn, speed: optionalId(body.speedEn, 200), description: text(body.descriptionEn, 12000), code: optionalId(body.code, 100), category: optionalId(body.categoryEn, 120), subtitle: optionalId(body.subtitleEn, 300), specs: parseSpecs(body.specsEn) },
-                update: { name: nameEn, speed: optionalId(body.speedEn, 200), description: text(body.descriptionEn, 12000), code: optionalId(body.code, 100), category: optionalId(body.categoryEn, 120), subtitle: optionalId(body.subtitleEn, 300), specs: parseSpecs(body.specsEn) },
+                create: { locale: 'en' as const, name: nameEn, speed: optionalId(body.speedEn, 200), description: richText(body.descriptionEn), code: optionalId(body.code, 100), category: optionalId(body.categoryEn, 120), subtitle: optionalId(body.subtitleEn, 300), specs: parseSpecs(body.specsEn) },
+                update: { name: nameEn, speed: optionalId(body.speedEn, 200), description: richText(body.descriptionEn), code: optionalId(body.code, 100), category: optionalId(body.categoryEn, 120), subtitle: optionalId(body.subtitleEn, 300), specs: parseSpecs(body.specsEn) },
               }] : []),
             ],
           },

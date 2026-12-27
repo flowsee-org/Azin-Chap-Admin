@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isSameOrigin, requireAdmin } from '@/lib/admin-auth';
 import { prisma } from '@/lib/prisma';
+import { sanitizeRichStrings } from '@/lib/admin-route-utils';
 import type { Prisma } from '@prisma/client';
 
 export const runtime = 'nodejs';
@@ -66,8 +67,8 @@ export async function PATCH(request: NextRequest) {
     const existing = await prisma.contentSection.findUnique({ where: { key } });
     if (!existing) return NextResponse.json({ error: 'بخش موردنظر پیدا نشد.' }, { status: 404 });
 
-    const nextFa = body.dataFa !== undefined ? body.dataFa : existing.dataFa;
-    const nextEn = body.dataEn !== undefined ? body.dataEn : existing.dataEn;
+    const nextFa = body.dataFa !== undefined ? sanitizeRichStrings(body.dataFa) : existing.dataFa;
+    const nextEn = body.dataEn !== undefined ? sanitizeRichStrings(body.dataEn) : existing.dataEn;
     if (!isRecord(nextFa) || !isRecord(nextEn)) {
       return NextResponse.json({ error: 'ساختار محتوای هر زبان باید یک شیء معتبر باشد.' }, { status: 400 });
     }

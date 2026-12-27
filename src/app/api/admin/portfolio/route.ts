@@ -10,6 +10,7 @@ import {
   optionalId,
   parseIdList,
   parseTextPairs,
+  richText,
   slugify,
   text,
 } from '@/lib/admin-route-utils';
@@ -101,8 +102,8 @@ export async function POST(request: NextRequest) {
         publishedAt: status === 'PUBLISHED' ? new Date() : null,
         texts: {
           create: [
-            { locale: 'fa', title: titleFa, summary: text(body.summaryFa, 500), description: sanitizeArticleHtml(text(body.descriptionFa, 12000)), industry: optionalId(body.industryFa, 200), material: optionalId(body.materialFa, 300), clientName: optionalId(body.clientFa, 200) },
-            ...(titleEn ? [{ locale: 'en' as const, title: titleEn, summary: text(body.summaryEn, 500), description: sanitizeArticleHtml(text(body.descriptionEn, 12000)), industry: optionalId(body.industryEn, 200), material: optionalId(body.materialEn, 300), clientName: optionalId(body.clientEn, 200) }] : []),
+            { locale: 'fa', title: titleFa, summary: richText(body.summaryFa, 2000), description: sanitizeArticleHtml(text(body.descriptionFa, 12000)), industry: optionalId(body.industryFa, 200), material: optionalId(body.materialFa, 300), clientName: optionalId(body.clientFa, 200) },
+            ...(titleEn ? [{ locale: 'en' as const, title: titleEn, summary: richText(body.summaryEn, 2000), description: sanitizeArticleHtml(text(body.descriptionEn, 12000)), industry: optionalId(body.industryEn, 200), material: optionalId(body.materialEn, 300), clientName: optionalId(body.clientEn, 200) }] : []),
           ],
         },
         clients: clientIds.length ? { create: clientIds.map((clientId) => ({ clientId })) } : undefined,
@@ -158,13 +159,13 @@ export async function PATCH(request: NextRequest) {
             upsert: [
               {
                 where: { projectId_locale: { projectId: id, locale: 'fa' as const } },
-                create: { locale: 'fa' as const, title: titleFa, summary: text(body.summaryFa, 500), description: sanitizeArticleHtml(text(body.descriptionFa, 12000)), industry: optionalId(body.industryFa, 200), material: optionalId(body.materialFa, 300), clientName: optionalId(body.clientFa, 200) },
-                update: { title: titleFa, summary: text(body.summaryFa, 500), description: sanitizeArticleHtml(text(body.descriptionFa, 12000)), industry: optionalId(body.industryFa, 200), material: optionalId(body.materialFa, 300), clientName: optionalId(body.clientFa, 200) },
+                create: { locale: 'fa' as const, title: titleFa, summary: richText(body.summaryFa, 2000), description: sanitizeArticleHtml(text(body.descriptionFa, 12000)), industry: optionalId(body.industryFa, 200), material: optionalId(body.materialFa, 300), clientName: optionalId(body.clientFa, 200) },
+                update: { title: titleFa, summary: richText(body.summaryFa, 2000), description: sanitizeArticleHtml(text(body.descriptionFa, 12000)), industry: optionalId(body.industryFa, 200), material: optionalId(body.materialFa, 300), clientName: optionalId(body.clientFa, 200) },
               },
               ...(titleEn ? [{
                 where: { projectId_locale: { projectId: id, locale: 'en' as const } },
-                create: { locale: 'en' as const, title: titleEn, summary: text(body.summaryEn, 500), description: sanitizeArticleHtml(text(body.descriptionEn, 12000)), industry: optionalId(body.industryEn, 200), material: optionalId(body.materialEn, 300), clientName: optionalId(body.clientEn, 200) },
-                update: { title: titleEn, summary: text(body.summaryEn, 500), description: sanitizeArticleHtml(text(body.descriptionEn, 12000)), industry: optionalId(body.industryEn, 200), material: optionalId(body.materialEn, 300), clientName: optionalId(body.clientEn, 200) },
+                create: { locale: 'en' as const, title: titleEn, summary: richText(body.summaryEn, 2000), description: sanitizeArticleHtml(text(body.descriptionEn, 12000)), industry: optionalId(body.industryEn, 200), material: optionalId(body.materialEn, 300), clientName: optionalId(body.clientEn, 200) },
+                update: { title: titleEn, summary: richText(body.summaryEn, 2000), description: sanitizeArticleHtml(text(body.descriptionEn, 12000)), industry: optionalId(body.industryEn, 200), material: optionalId(body.materialEn, 300), clientName: optionalId(body.clientEn, 200) },
               }] : []),
             ],
           },

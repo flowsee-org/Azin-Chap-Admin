@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isSameOrigin, requireAdmin } from '@/lib/admin-auth';
 import { prisma } from '@/lib/prisma';
+import { richText } from '@/lib/admin-route-utils';
 import type { Prisma } from '@prisma/client';
 
 export const runtime = 'nodejs';
@@ -56,8 +57,8 @@ export async function POST(request: NextRequest) {
         documentId: optionalId(body.documentId),
         texts: {
           create: [
-            { locale: 'fa' as const, title: titleFa, issuer: optionalId(body.issuerFa), description: text(body.descriptionFa, 12000), status: optionalId(body.statusFa), scope: optionalId(body.scopeFa) },
-            ...(text(body.titleEn, 180) ? [{ locale: 'en' as const, title: text(body.titleEn, 180), issuer: optionalId(body.issuerEn), description: text(body.descriptionEn, 12000), status: optionalId(body.statusEn), scope: optionalId(body.scopeEn) }] : []),
+            { locale: 'fa' as const, title: titleFa, issuer: optionalId(body.issuerFa), description: richText(body.descriptionFa), status: optionalId(body.statusFa), scope: optionalId(body.scopeFa) },
+            ...(text(body.titleEn, 180) ? [{ locale: 'en' as const, title: text(body.titleEn, 180), issuer: optionalId(body.issuerEn), description: richText(body.descriptionEn), status: optionalId(body.statusEn), scope: optionalId(body.scopeEn) }] : []),
           ],
         },
       },
@@ -92,8 +93,8 @@ export async function PATCH(request: NextRequest) {
           documentId: optionalId(body.documentId),
           texts: {
             upsert: [
-              { where: { certificationId_locale: { certificationId: id, locale: 'fa' as const } }, create: { locale: 'fa' as const, title: titleFa, issuer: optionalId(body.issuerFa), description: text(body.descriptionFa, 12000), status: optionalId(body.statusFa), scope: optionalId(body.scopeFa) }, update: { title: titleFa, issuer: optionalId(body.issuerFa), description: text(body.descriptionFa, 12000), ...(body.statusFa !== undefined ? { status: optionalId(body.statusFa) } : {}), ...(body.scopeFa !== undefined ? { scope: optionalId(body.scopeFa) } : {}) } },
-              ...(text(body.titleEn, 180) ? [{ where: { certificationId_locale: { certificationId: id, locale: 'en' as const } }, create: { locale: 'en' as const, title: text(body.titleEn, 180), issuer: optionalId(body.issuerEn), description: text(body.descriptionEn, 12000), status: optionalId(body.statusEn), scope: optionalId(body.scopeEn) }, update: { title: text(body.titleEn, 180), issuer: optionalId(body.issuerEn), description: text(body.descriptionEn, 12000), ...(body.statusEn !== undefined ? { status: optionalId(body.statusEn) } : {}), ...(body.scopeEn !== undefined ? { scope: optionalId(body.scopeEn) } : {}) } }] : []),
+              { where: { certificationId_locale: { certificationId: id, locale: 'fa' as const } }, create: { locale: 'fa' as const, title: titleFa, issuer: optionalId(body.issuerFa), description: richText(body.descriptionFa), status: optionalId(body.statusFa), scope: optionalId(body.scopeFa) }, update: { title: titleFa, issuer: optionalId(body.issuerFa), description: richText(body.descriptionFa), ...(body.statusFa !== undefined ? { status: optionalId(body.statusFa) } : {}), ...(body.scopeFa !== undefined ? { scope: optionalId(body.scopeFa) } : {}) } },
+              ...(text(body.titleEn, 180) ? [{ where: { certificationId_locale: { certificationId: id, locale: 'en' as const } }, create: { locale: 'en' as const, title: text(body.titleEn, 180), issuer: optionalId(body.issuerEn), description: richText(body.descriptionEn), status: optionalId(body.statusEn), scope: optionalId(body.scopeEn) }, update: { title: text(body.titleEn, 180), issuer: optionalId(body.issuerEn), description: richText(body.descriptionEn), ...(body.statusEn !== undefined ? { status: optionalId(body.statusEn) } : {}), ...(body.scopeEn !== undefined ? { scope: optionalId(body.scopeEn) } : {}) } }] : []),
             ],
           },
         },
