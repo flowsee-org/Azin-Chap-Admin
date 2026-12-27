@@ -1,6 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, unlink, writeFile } from 'node:fs/promises';
-import path from 'node:path';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { sendInquiryNotification, type InquiryMailAttachment } from '@/lib/inquiry-mail';
@@ -50,8 +48,6 @@ function validFile(type: string, bytes: Buffer) {
 const isLikelySpam = (body: Record<string, unknown>) => Boolean(text(body.website ?? body.honeypot, 200));
 
 export async function POST(request: NextRequest) {
-  const writtenFiles: string[] = [];
-  const uploadDirectory = path.resolve(process.env.UPLOAD_DIR || path.join(process.cwd(), 'public', 'uploads'));
 
   try {
     let body: Record<string, unknown>;
@@ -138,9 +134,7 @@ export async function POST(request: NextRequest) {
       return jsonCors(request, { error: 'موضوع درخواست را انتخاب کنید.' }, { status: 400 });
     }
 
-
-
-    // Validate every attachment before writing any file or creating database rows.
+    // Validate every attachment before storing any blob or creating database rows.
     const preparedFiles: Array<{ file: File; extension: string; bytes: Buffer; filename: string }> = [];
     for (const file of files) {
       const extension = FILE_TYPES[file.type];
@@ -152,12 +146,6 @@ export async function POST(request: NextRequest) {
       preparedFiles.push({ file, extension, bytes, filename: `${randomUUID()}.${extension}` });
     }
 
-    await mkdir(uploadDirectory, { recursive: true });
-    for (const entry of preparedFiles) {
-      await writeFile(path.join(uploadDirectory, entry.filename), entry.bytes, { flag: 'wx' });
-      writtenFiles.push(path.join(uploadDirectory, entry.filename));
-    }
-
     const forwardedHost = request.headers.get('x-forwarded-host') || request.headers.get('host');
     const forwardedProto = request.headers.get('x-forwarded-proto') || request.nextUrl.protocol.replace(':', '');
     const fallbackOrigin = request.nextUrl.origin || (forwardedHost ? `${forwardedProto}://${forwardedHost}` : '');
@@ -166,16 +154,17 @@ export async function POST(request: NextRequest) {
     const trackingCode = `AC-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
     const inquiry = await prisma.$transaction(async (tx) => {
       const mediaRecords: Array<{ id: string }> = [];
-      for (const { file, filename } of preparedFiles) {
+      for (const { file, filename, bytes } of preparedFiles) {
         const media = await tx.media.create({
           data: {
             type: file.type.startsWith('image/') ? 'IMAGE' : 'DOCUMENT',
-            storageProvider: 'local',
+            storageProvider: 'database',
             storageKey: filename,
             publicUrl: `${publicOrigin}${BASE_PATH}/api/media/${filename}`,
             originalName: file.name.slice(0, 255),
             mimeType: file.type,
             fileSize: BigInt(file.size),
+            blob: { create: { data: new Uint8Array(bytes) } },
           },
           select: { id: true },
         });
@@ -230,7 +219,6 @@ export async function POST(request: NextRequest) {
     return jsonCors(request, { ok: true, trackingCode: inquiry.trackingCode }, { status: 201 });
   } catch (error) {
     console.error('[public/inquiries] submission failed:', error);
-    await Promise.all(writtenFiles.map((filePath) => unlink(filePath).catch(() => undefined)));
 
     const failure = error as NodeJS.ErrnoException & { code?: string };
     let message = 'خطای غیرمنتظره هنگام ثبت درخواست رخ داد. چند دقیقه بعد دوباره تلاش کنید.';

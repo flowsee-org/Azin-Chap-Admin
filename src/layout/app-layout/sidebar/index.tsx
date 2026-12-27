@@ -8,6 +8,7 @@ import {
 import { usePathname } from "@/i18n/navigation";
 import { useState } from "react";
 import { navItems, othersItems, supportItems } from "./data";
+import { isSubItemActive } from "./is-subitem-active";
 import AppSidebarHeader from "./sidebar-header";
 import SidebarNavGroup from "./sidebar-nav-group";
 import SidebarWidget from "./sidebar-widget";
@@ -24,11 +25,7 @@ const findMatchingSubmenu = (path: string) => {
     for (let index = 0; index < section.items.length; index++) {
       const nav = section.items[index];
       if (
-        nav.subItems?.some(
-          (subItem) =>
-            subItem.path === path ||
-            (subItem.path === "/ai-settings" && path.startsWith("/ai-settings")),
-        )
+        nav.subItems?.some((subItem) => isSubItemActive(subItem.path, path))
       ) {
         return { type: section.type, index };
       }

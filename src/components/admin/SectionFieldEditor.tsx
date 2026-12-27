@@ -1,8 +1,10 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from 'react';
 import { ChevronDown, ChevronUp, Image as ImageIcon, Plus, Trash2, Upload, LoaderCircle } from 'lucide-react';
-import { BASE_PATH } from '@/lib/assets';
+import { IMAGE_ACCEPT, IMAGE_HINT } from '@/lib/media-client';
+import { useMediaUpload } from '@/components/admin/useMediaUpload';
+import { UploadProgress } from '@/components/admin/UploadProgress';
 import { RichTextEditor } from '@/components/admin/RichTextEditor';
 
 type Json = unknown;
@@ -127,6 +129,7 @@ function emptyLike(value: Json): Json {
 function resolvePreviewSrc(value: string, siteUrl: string) {
   if (!value) return '';
   if (/^(https?:)?\/\//i.test(value) || value.startsWith('data:') || value.startsWith('blob:')) return value;
+  if (value.startsWith('/api/media/')) return value;
   return `${siteUrl.replace(/\/$/, '')}${value.startsWith('/') ? value : `/${value}`}`;
 }
 
@@ -140,68 +143,109 @@ function ImageField({
   siteUrl: string;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState('');
+  const { upload, stage, percent, busy, error } = useMediaUpload();
+  const [dragging, setDragging] = useState(false);
 
-  const upload = async (file: File) => {
-    setUploading(true);
-    setError('');
-    try {
-      const form = new FormData();
-      form.append('file', file);
-      const response = await fetch(`${BASE_PATH}/api/admin/upload`, { method: 'POST', body: form });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data?.error || 'بارگذاری تصویر انجام نشد.');
-      onChange(data.media.publicUrl);
-    } catch (uploadError) {
-      setError(uploadError instanceof Error ? uploadError.message : 'بارگذاری تصویر انجام نشد.');
-    } finally {
-      setUploading(false);
-      if (fileRef.current) fileRef.current.value = '';
-    }
+  const uploadFile = async (file: File) => {
+    const media = await upload(file);
+    if (media) onChange(media.publicUrl);
+    if (fileRef.current) fileRef.current.value = '';
+  };
+
+  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setDragging(false);
+    if (busy) return;
+    const file = event.dataTransfer.files?.[0];
+    if (file) void uploadFile(file);
+  };
+
+  const handlePaste = (event: ClipboardEvent<HTMLDivElement>) => {
+    if (busy) return;
+    const file = Array.from(event.clipboardData.files || [])[0];
+    if (!file) return;
+    event.preventDefault();
+    void uploadFile(file);
   };
 
   return (
-    <div className="space-y-2">
+    <div
+      className={
+        dragging
+          ? 'space-y-2 rounded-xl bg-brand-50/70 p-2 ring-1 ring-brand-400 dark:bg-brand-500/10'
+          : 'space-y-2'
+      }
+      tabIndex={0}
+      onDragOver={(event) => {
+        event.preventDefault();
+        if (!busy) setDragging(true);
+      }}
+      onDragLeave={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+        setDragging(false);
+      }}
+      onDrop={handleDrop}
+      onPaste={handlePaste}
+    >
       <div className="flex items-center gap-2">
         <input
           dir="ltr"
           value={value}
           onChange={(event) => onChange(event.target.value)}
           placeholder="/images/... یا آدرس کامل تصویر"
-          className="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-white/3 px-3 py-2 text-xs text-gray-700 dark:text-slate-200 focus:border-brand-300 dark:focus:border-brand-500/40 focus:outline-none"
+          className="w-full min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-700 focus:border-brand-300 focus:outline-none dark:border-gray-700 dark:bg-white/3 dark:text-slate-200 dark:focus:border-brand-500/40"
         />
         <input
           ref={fileRef}
           type="file"
-          accept="image/jpeg,image/png,image/webp,image/avif"
+          accept={IMAGE_ACCEPT}
           className="hidden"
           onChange={(event) => {
             const file = event.target.files?.[0];
-            if (file) void upload(file);
+            if (file) void uploadFile(file);
           }}
         />
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
-          disabled={uploading}
-          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-gray-300 dark:border-gray-700 px-2.5 py-2 text-xs text-gray-600 dark:text-slate-300 hover:border-brand-500 hover:text-gray-900 dark:hover:text-white/90 disabled:opacity-50"
+          disabled={busy}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-300 px-2.5 py-2 text-xs font-medium text-gray-600 transition-colors hover:border-brand-500 hover:text-gray-900 disabled:opacity-50 dark:border-gray-700 dark:text-slate-300 dark:hover:text-white/90"
           title="بارگذاری تصویر از سیستم"
         >
-          {uploading ? <LoaderCircle size={14} className="animate-spin" /> : <Upload size={14} />}
-          بارگذاری
+          {busy ? <LoaderCircle size={14} className="animate-spin" /> : <Upload size={14} />}
+          {busy ? 'در حال بارگذاری…' : 'بارگذاری تصویر'}
         </button>
       </div>
-      {error && <p className="text-[11px] text-red-600 dark:text-red-400">{error}</p>}
+
+      <UploadProgress stage={stage} percent={percent} />
+
+      {error ? (
+        <p role="alert" className="text-[11px] text-red-600 dark:text-red-400">{error}</p>
+      ) : (
+        <p className="text-[11px] leading-5 text-gray-400 dark:text-slate-500">
+          تصویر را بکشید و اینجا رها کنید یا از سیستم انتخاب کنید. {IMAGE_HINT} (حداکثر ۴ مگابایت)
+        </p>
+      )}
+
       {value ? (
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3 rounded-lg border border-gray-200 bg-gray-50 p-2 dark:border-gray-800 dark:bg-white/3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={resolvePreviewSrc(value, siteUrl)}
             alt="پیش‌نمایش تصویر"
-            className="h-16 w-24 rounded-lg border border-gray-200 dark:border-gray-800 object-cover"
+            className="h-16 w-24 rounded-lg border border-gray-200 object-cover dark:border-gray-800"
           />
-          <span className="text-[11px] text-gray-400 dark:text-slate-500">پیش‌نمایش از سایت عمومی</span>
+          <div className="min-w-0 flex-1 text-[11px] text-gray-400 dark:text-slate-500">
+            <p className="truncate" dir="ltr" title={value}>{value}</p>
+            <button
+              type="button"
+              onClick={() => onChange('')}
+              className="mt-1 inline-flex items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-[11px] text-red-600 transition-colors hover:border-red-400 hover:bg-red-50 dark:border-gray-700 dark:text-red-400 dark:hover:bg-red-500/10"
+            >
+              <Trash2 size={12} /> حذف تصویر
+            </button>
+          </div>
         </div>
       ) : null}
     </div>

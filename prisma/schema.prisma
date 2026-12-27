@@ -677,8 +677,15 @@ model Media {
   articleCovers  Article[]     @relation("ArticleCover")
   certificateDocuments Certification[] @relation("CertificateDocument")
   inquiryAttachments InquiryAttachment[]
+  blob           MediaBlob?
   createdAt      DateTime    @default(now())
   @@unique([storageProvider, storageKey])
+}
+
+model MediaBlob {
+  mediaId String @id
+  data    Bytes
+  media   Media  @relation(fields: [mediaId], references: [id], onDelete: Cascade)
 }
 
 model ContentSeo {

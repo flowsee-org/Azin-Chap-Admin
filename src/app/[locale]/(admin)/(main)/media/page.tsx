@@ -21,6 +21,7 @@ import {
   SearchInput,
 } from '@/components/admin/AdminKit';
 import { FieldGrid, TextAreaField, TextField } from '@/components/admin/FormFields';
+import { errorMessage, MEDIA_ACCEPT, uploadMedia } from '@/lib/media-client';
 
 type MediaItem = {
   id: string;
@@ -124,20 +125,32 @@ export default function MediaPage() {
     if (files.length === 0) return;
     setUploading(true);
     setError('');
+    let uploadedCount = 0;
     try {
       for (let index = 0; index < files.length; index += 1) {
         const file = files[index];
-        setUploadProgress(files.length > 1 ? `در حال بارگذاری ${(index + 1).toLocaleString('fa-IR')} از ${files.length.toLocaleString('fa-IR')}…` : 'در حال بارگذاری…');
-        const body = new FormData();
-        body.append('file', file);
-        const res = await fetch(`${BASE_PATH}/api/admin/upload`, { method: 'POST', body });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data?.media) throw new Error(data?.error || `بارگذاری «${file.name}» انجام نشد.`);
+        const prefix = files.length > 1
+          ? `در حال بارگذاری ${(index + 1).toLocaleString('fa-IR')} از ${files.length.toLocaleString('fa-IR')}`
+          : 'در حال بارگذاری';
+        try {
+          await uploadMedia(file, {
+            onStage: (stage) => {
+              setUploadProgress(stage === 'preparing' ? `در حال آماده‌سازی «${file.name}»…` : `${prefix}…`);
+            },
+            onProgress: (percent) => {
+              setUploadProgress(`${prefix} — ${percent.toLocaleString('fa-IR')}٪`);
+            },
+          });
+          uploadedCount += 1;
+        } catch (fileError) {
+          throw new Error(errorMessage(fileError, `بارگذاری «${file.name}» انجام نشد.`));
+        }
       }
       setNotice(files.length > 1 ? `${files.length.toLocaleString('fa-IR')} فایل بارگذاری شد.` : 'فایل با موفقیت بارگذاری شد.');
       await load();
     } catch (uploadError) {
-      setError(uploadError instanceof Error ? uploadError.message : 'بارگذاری فایل انجام نشد.');
+      const message = errorMessage(uploadError, 'بارگذاری فایل انجام نشد.');
+      setError(uploadedCount > 0 ? `${uploadedCount.toLocaleString('fa-IR')} فایل بارگذاری شد، اما ${message}` : message);
       await load();
     } finally {
       setUploading(false);
@@ -216,7 +229,7 @@ export default function MediaPage() {
               ref={fileRef}
               type="file"
               multiple
-              accept="image/jpeg,image/png,image/webp,image/avif,image/gif,application/pdf,video/mp4,video/webm"
+              accept={MEDIA_ACCEPT}
               className="hidden"
               onChange={(event) => void upload(Array.from(event.target.files || []))}
             />

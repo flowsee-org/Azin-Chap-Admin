@@ -4,10 +4,14 @@
  * SiteData dictionary (fa + en) so the website can merge it with zero
  * design changes. `siteDataKeys` is used by the seed script to pick the
  * initial content from the website's verified `siteData.ts`.
+ *
+ * Only sections that the public website actually consumes are listed here;
+ * each section gets its own tab + route under /content/[page]/[slug].
  */
 export type SectionDef = {
   key: string;
   page: string;
+  slug: string;
   groupFa: string;
   groupEn: string;
   labelFa: string;
@@ -23,6 +27,7 @@ export const SECTION_DEFS: SectionDef[] = [
   {
     key: 'brand.global',
     page: 'global',
+    slug: 'brand',
     groupFa: 'برند و تنظیمات کلی',
     groupEn: 'Brand & global settings',
     labelFa: 'برند، شعار، دکمه‌ها و لینک‌ها',
@@ -31,50 +36,12 @@ export const SECTION_DEFS: SectionDef[] = [
     descriptionEn: 'Brand name, logo, quote CTA, button links and language switch label.',
     icon: 'ShieldCheck',
     sortOrder: 10,
-    siteDataKeys: ['brandName', 'brandSub', 'brandLogo', 'quoteCta', 'quoteCtaLink', 'buttonLinks', 'langSwitchLabel'],
-  },
-  {
-    key: 'navigation',
-    page: 'global',
-    groupFa: 'برند و تنظیمات کلی',
-    groupEn: 'Brand & global settings',
-    labelFa: 'منوی اصلی سایت',
-    labelEn: 'Primary navigation',
-    descriptionFa: 'آیتم‌های منوی هدر و فوتر: شناسه، لینک، برچسب فارسی و انگلیسی، ترتیب و نمایش.',
-    descriptionEn: 'Header and footer menu items: id, href, Persian/English labels, order and visibility.',
-    icon: 'Menu',
-    sortOrder: 20,
-    siteDataKeys: [],
-  },
-  {
-    key: 'layout.footer',
-    page: 'global',
-    groupFa: 'برند و تنظیمات کلی',
-    groupEn: 'Brand & global settings',
-    labelFa: 'متن‌های فوتر',
-    labelEn: 'Footer copy',
-    descriptionFa: 'توضیح فوتر، عنوان ستون‌ها و واترمارک.',
-    descriptionEn: 'Footer description, column titles and watermark.',
-    icon: 'PanelBottom',
-    sortOrder: 30,
-    siteDataKeys: ['footer'],
-  },
-  {
-    key: 'site.seo',
-    page: 'global',
-    groupFa: 'برند و تنظیمات کلی',
-    groupEn: 'Brand & global settings',
-    labelFa: 'تنظیمات سئوی سایت',
-    labelEn: 'Site SEO settings',
-    descriptionFa: 'عنوان و توضیح پیش‌فرض موتور جست‌وجو، تصویر اشتراک‌گذاری و متن ربات‌ها.',
-    descriptionEn: 'Default search title/description, share image and robots policy.',
-    icon: 'Search',
-    sortOrder: 40,
-    siteDataKeys: [],
+    siteDataKeys: ['brandName', 'brandLogo', 'quoteCta', 'quoteCtaLink', 'buttonLinks', 'langSwitchLabel'],
   },
   {
     key: 'home.hero',
     page: 'home',
+    slug: 'hero',
     groupFa: 'صفحه اصلی',
     groupEn: 'Home page',
     labelFa: 'بخش قهرمان (Hero)',
@@ -88,6 +55,7 @@ export const SECTION_DEFS: SectionDef[] = [
   {
     key: 'home.services',
     page: 'home',
+    slug: 'services',
     groupFa: 'صفحه اصلی',
     groupEn: 'Home page',
     labelFa: 'بخش خدمات صفحه اصلی',
@@ -101,6 +69,7 @@ export const SECTION_DEFS: SectionDef[] = [
   {
     key: 'home.timeline',
     page: 'home',
+    slug: 'timeline',
     groupFa: 'صفحه اصلی',
     groupEn: 'Home page',
     labelFa: 'مراحل همکاری (تایم‌لاین)',
@@ -112,34 +81,9 @@ export const SECTION_DEFS: SectionDef[] = [
     siteDataKeys: ['timeline'],
   },
   {
-    key: 'home.why-us',
-    page: 'home',
-    groupFa: 'صفحه اصلی',
-    groupEn: 'Home page',
-    labelFa: 'مزیت‌های رقابتی (چرا ما)',
-    labelEn: 'Why us',
-    descriptionFa: 'شش مزیت کلیدی و متن‌های معرفی.',
-    descriptionEn: 'Six key advantages and intro copy.',
-    icon: 'BadgeCheck',
-    sortOrder: 130,
-    siteDataKeys: ['whyUs'],
-  },
-  {
-    key: 'home.catalog',
-    page: 'home',
-    groupFa: 'صفحه اصلی',
-    groupEn: 'Home page',
-    labelFa: 'باکس کاتالوگ فنی',
-    labelEn: 'Technical catalog box',
-    descriptionFa: 'متن‌های معرفی و دکمه دانلود کاتالوگ فنی.',
-    descriptionEn: 'Catalog promotion copy and download labels.',
-    icon: 'BookOpen',
-    sortOrder: 140,
-    siteDataKeys: ['catalog'],
-  },
-  {
     key: 'about.page',
     page: 'about',
+    slug: 'page',
     groupFa: 'درباره ما',
     groupEn: 'About page',
     labelFa: 'محتوای صفحه درباره ما',
@@ -151,8 +95,23 @@ export const SECTION_DEFS: SectionDef[] = [
     siteDataKeys: ['about'],
   },
   {
+    key: 'home.why-us',
+    page: 'about',
+    slug: 'why-us',
+    groupFa: 'درباره ما',
+    groupEn: 'About page',
+    labelFa: 'مزیت‌های رقابتی (چرا ما)',
+    labelEn: 'Competitive advantages (Why us)',
+    descriptionFa: 'شش مزیت کلیدی و متن‌های معرفی که در صفحه درباره ما نمایش داده می‌شوند.',
+    descriptionEn: 'Six key advantages and intro copy shown on the About page.',
+    icon: 'BadgeCheck',
+    sortOrder: 210,
+    siteDataKeys: ['whyUs'],
+  },
+  {
     key: 'products.taxonomy',
     page: 'products',
+    slug: 'categories',
     groupFa: 'محصولات',
     groupEn: 'Products',
     labelFa: 'دسته‌بندی‌های نمایشی محصولات',
@@ -166,6 +125,7 @@ export const SECTION_DEFS: SectionDef[] = [
   {
     key: 'products.fallback',
     page: 'products',
+    slug: 'fallback',
     groupFa: 'محصولات',
     groupEn: 'Products',
     labelFa: 'متن‌ها و کاتالوگ پشتیبان محصولات',
@@ -179,6 +139,7 @@ export const SECTION_DEFS: SectionDef[] = [
   {
     key: 'portfolio.page',
     page: 'portfolio',
+    slug: 'page',
     groupFa: 'نمونه‌کارها',
     groupEn: 'Portfolio',
     labelFa: 'متن‌های صفحه نمونه‌کارها',
@@ -190,34 +151,9 @@ export const SECTION_DEFS: SectionDef[] = [
     siteDataKeys: ['projects'],
   },
   {
-    key: 'testimonials.section',
-    page: 'portfolio',
-    groupFa: 'نمونه‌کارها',
-    groupEn: 'Portfolio',
-    labelFa: 'عنوان بخش نظرات مشتریان',
-    labelEn: 'Testimonials section heading',
-    descriptionFa: 'عنوان و زیرعنوان بخش نظرات. متن نظرات از بخش «نظرات مشتریان» مدیریت می‌شود.',
-    descriptionEn: 'Section heading. Quotes are managed under Testimonials.',
-    icon: 'Quote',
-    sortOrder: 410,
-    siteDataKeys: ['testimonials'],
-  },
-  {
-    key: 'brands.section',
-    page: 'portfolio',
-    groupFa: 'نمونه‌کارها',
-    groupEn: 'Portfolio',
-    labelFa: 'عنوان بخش برندها و مشتریان',
-    labelEn: 'Brands / clients section heading',
-    descriptionFa: 'عنوان، زیرعنوان و فهرست نمایشی برندها.',
-    descriptionEn: 'Heading, subtitle and brand showcase list.',
-    icon: 'Handshake',
-    sortOrder: 420,
-    siteDataKeys: ['brands'],
-  },
-  {
     key: 'blog.page',
     page: 'blog',
+    slug: 'page',
     groupFa: 'مقالات',
     groupEn: 'Articles',
     labelFa: 'متن‌های صفحه مقالات',
@@ -231,6 +167,7 @@ export const SECTION_DEFS: SectionDef[] = [
   {
     key: 'certifications.page',
     page: 'certifications',
+    slug: 'page',
     groupFa: 'گواهینامه‌ها',
     groupEn: 'Certifications',
     labelFa: 'محتوای صفحه گواهینامه‌ها',
@@ -244,6 +181,7 @@ export const SECTION_DEFS: SectionDef[] = [
   {
     key: 'capabilities.page',
     page: 'capabilities',
+    slug: 'page',
     groupFa: 'توانمندی‌ها',
     groupEn: 'Capabilities',
     labelFa: 'محتوای صفحه توانمندی‌ها',
@@ -255,21 +193,9 @@ export const SECTION_DEFS: SectionDef[] = [
     siteDataKeys: ['capabilities'],
   },
   {
-    key: 'faq.section',
-    page: 'contact',
-    groupFa: 'تماس و پشتیبانی',
-    groupEn: 'Contact & support',
-    labelFa: 'پرسش‌های متداول (FAQ)',
-    labelEn: 'Frequently asked questions',
-    descriptionFa: 'پرسش‌ها، پاسخ‌ها و متن پشتیبانی.',
-    descriptionEn: 'Questions, answers and support copy.',
-    icon: 'CircleHelp',
-    sortOrder: 800,
-    siteDataKeys: ['faq'],
-  },
-  {
     key: 'contact.page',
     page: 'contact',
+    slug: 'page',
     groupFa: 'تماس و پشتیبانی',
     groupEn: 'Contact & support',
     labelFa: 'محتوای صفحه تماس با ما',
@@ -277,7 +203,7 @@ export const SECTION_DEFS: SectionDef[] = [
     descriptionFa: 'عنوان، اطلاعات تماس نمایشی، برچسب‌های فرم و پیام‌های خطا.',
     descriptionEn: 'Heading, displayed contact info, form labels and error messages.',
     icon: 'Mail',
-    sortOrder: 810,
+    sortOrder: 800,
     siteDataKeys: ['contact'],
   },
 ];
@@ -286,17 +212,10 @@ export const SECTION_DEF_MAP: Record<string, SectionDef> = Object.fromEntries(
   SECTION_DEFS.map((def) => [def.key, def]),
 );
 
-export const SECTION_PAGE_LABELS: Record<string, string> = {
-  global: 'تنظیمات کلی',
-  home: 'صفحه اصلی',
-  about: 'درباره ما',
-  products: 'محصولات',
-  portfolio: 'نمونه‌کارها و مشتریان',
-  blog: 'مقالات',
-  certifications: 'گواهینامه‌ها',
-  capabilities: 'توانمندی‌ها',
-  contact: 'تماس و پشتیبانی',
-};
+function firstSectionPath(page: string): string {
+  const first = SECTION_DEFS.find((item) => item.page === page);
+  return first ? contentSectionPath(page, first.slug) : `/content/${page}`;
+}
 
 export type ContentPageDef = {
   page: string;
@@ -309,65 +228,93 @@ export type ContentPageDef = {
 export const CONTENT_PAGES: ContentPageDef[] = [
   {
     page: 'global',
-    path: '/content/global',
+    path: firstSectionPath('global'),
     navKey: 'contentGlobal',
     titleFa: 'برند و تنظیمات کلی سایت',
-    descriptionFa: 'نام برند، منوی اصلی، متن‌های فوتر و تنظیمات سئوی سراسری سایت را ویرایش کنید.',
+    descriptionFa: 'نام برند، لوگوی سایت، متن دکمه استعلام، لینک دکمه‌ها و برچسب تغییر زبان را ویرایش کنید.',
   },
   {
     page: 'home',
-    path: '/content/home',
+    path: firstSectionPath('home'),
     navKey: 'contentHome',
     titleFa: 'محتوای صفحه اصلی',
-    descriptionFa: 'بخش قهرمان، مراحل همکاری، مزیت‌های رقابتی و باکس کاتالوگ صفحه اصلی.',
+    descriptionFa: 'بخش قهرمان، عنوان خدمات و مراحل همکاری صفحه اصلی.',
   },
   {
     page: 'about',
-    path: '/content/about',
+    path: firstSectionPath('about'),
     navKey: 'contentAbout',
     titleFa: 'محتوای صفحه درباره ما',
-    descriptionFa: 'داستان شرکت، گالری، آمار، مأموریت، چشم‌انداز و ارزش‌های آذین چاپ.',
+    descriptionFa: 'داستان شرکت، گالری، آمار، مأموریت، چشم‌انداز و مزیت‌های رقابتی.',
   },
   {
     page: 'products',
-    path: '/content/products',
+    path: firstSectionPath('products'),
     navKey: 'contentProducts',
     titleFa: 'محتوای صفحه محصولات',
     descriptionFa: 'دسته‌بندی‌های نمایشی محصولات و متن‌های پشتیبان صفحه محصولات.',
   },
   {
     page: 'portfolio',
-    path: '/content/portfolio',
+    path: firstSectionPath('portfolio'),
     navKey: 'contentPortfolio',
     titleFa: 'محتوای صفحه نمونه‌کارها',
-    descriptionFa: 'متن‌های صفحه نمونه‌کارها، عنوان بخش نظرات و بخش برندها و مشتریان.',
+    descriptionFa: 'عنوان، زیرعنوان، فیلترها و برچسب‌های صفحه نمونه‌کارها.',
   },
   {
     page: 'blog',
-    path: '/content/blog',
+    path: firstSectionPath('blog'),
     navKey: 'contentBlog',
     titleFa: 'محتوای صفحه مقالات',
     descriptionFa: 'عنوان، زیرعنوان، متن جست‌وجو و برچسب‌های صفحه مقالات.',
   },
   {
     page: 'certifications',
-    path: '/content/certifications',
+    path: firstSectionPath('certifications'),
     navKey: 'contentCertifications',
     titleFa: 'محتوای صفحه گواهینامه‌ها',
     descriptionFa: 'عنوان، ممیزی‌ها، دستاوردها و متن‌های صفحه گواهینامه‌ها.',
   },
   {
     page: 'capabilities',
-    path: '/content/capabilities',
+    path: firstSectionPath('capabilities'),
     navKey: 'contentCapabilities',
     titleFa: 'محتوای صفحه توانمندی‌ها',
     descriptionFa: 'عنوان، خطوط تولید و آزمایشگاه کنترل کیفیت صفحه توانمندی‌ها.',
   },
   {
     page: 'contact',
-    path: '/content/contact',
+    path: firstSectionPath('contact'),
     navKey: 'contentContact',
     titleFa: 'محتوای تماس و پشتیبانی',
-    descriptionFa: 'پرسش‌های متداول، متن‌های صفحه تماس و برچسب‌های فرم استعلام.',
+    descriptionFa: 'متن‌ها و برچسب‌های صفحه تماس با ما.',
   },
 ];
+
+export function getContentPage(page: string): ContentPageDef | null {
+  return CONTENT_PAGES.find((item) => item.page === page) || null;
+}
+
+export function getSectionsForPage(page: string): SectionDef[] {
+  return SECTION_DEFS.filter((def) => def.page === page).sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
+export function getSectionDef(page: string, slug: string): SectionDef | null {
+  return SECTION_DEFS.find((def) => def.page === page && def.slug === slug) || null;
+}
+
+export function getFirstSectionForPage(page: string): SectionDef | null {
+  return getSectionsForPage(page)[0] || null;
+}
+
+export function contentSectionPath(page: string, slug: string): string {
+  return `/content/${page}/${slug}`;
+}
+
+export function contentDefaultPath(): string {
+  const firstPage = CONTENT_PAGES[0];
+  const firstSection = firstPage ? getFirstSectionForPage(firstPage.page) : null;
+  return firstPage && firstSection
+    ? contentSectionPath(firstPage.page, firstSection.slug)
+    : '/content';
+}

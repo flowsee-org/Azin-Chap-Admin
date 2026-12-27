@@ -11,6 +11,7 @@ import { ChevronDownIcon } from "@/icons";
 import { cn } from "@/utils";
 import { useTranslations } from "next-intl";
 import SidebarSubmenuItem from "./sidebar-submenu-item";
+import { isSubItemActive } from "./is-subitem-active";
 import { NavItem } from "./types";
 
 interface SidebarMenuItemProps {
@@ -32,11 +33,7 @@ export default function SidebarMenuItem({
 
   const hasSubItems = Boolean(nav.subItems?.length);
   const hasActiveChild = Boolean(
-    nav.subItems?.some(
-      (subItem) =>
-        subItem.path === pathname ||
-        (subItem.path === "/ai-settings" && pathname.startsWith("/ai-settings")),
-    ),
+    nav.subItems?.some((subItem) => isSubItemActive(subItem.path, pathname)),
   );
   const isDirectActive = Boolean(nav.path && nav.path === pathname);
   const isItemActive = hasSubItems ? isOpen || hasActiveChild : isDirectActive;
@@ -92,11 +89,7 @@ export default function SidebarMenuItem({
                 <SidebarSubmenuItem
                   key={subItem.key}
                   subItem={subItem}
-                  isActive={
-                    subItem.path === pathname ||
-                    (subItem.path === "/ai-settings" &&
-                      pathname.startsWith("/ai-settings"))
-                  }
+                  isActive={isSubItemActive(subItem.path, pathname)}
                 />
               ))}
             </ul>

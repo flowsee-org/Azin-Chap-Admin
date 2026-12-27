@@ -1,5 +1,6 @@
 import { redirect } from '@/i18n/navigation';
+import { contentDefaultPath } from '@/lib/sections-registry';
 
 export default function SectionsPage() {
-  redirect({ href: '/content/global', locale: 'fa' });
+  redirect({ href: contentDefaultPath(), locale: 'fa' });
 }

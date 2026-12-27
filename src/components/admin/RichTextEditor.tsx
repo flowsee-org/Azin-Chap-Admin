@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ImagePlus, Link2, List, ListOrdered, LoaderCircle, Quote, Redo2, Undo2 } from 'lucide-react';
-import { BASE_PATH } from '@/lib/assets';
+import { errorMessage, IMAGE_ACCEPT, uploadMedia } from '@/lib/media-client';
 import { sanitizeArticleHtml } from '@/lib/article-html';
 
 interface RichTextEditorProps {
@@ -158,15 +158,8 @@ export function RichTextEditor({
     setUploading(true);
     setUploadError('');
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-      const response = await fetch(`${BASE_PATH}/api/admin/upload`, {
-        method: 'POST',
-        body: formData,
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error || 'بارگذاری تصویر انجام نشد.');
-      const url = payload?.media?.publicUrl;
+      const media = await uploadMedia(file);
+      const url = media.publicUrl;
       if (!url) throw new Error('نشانی تصویر دریافت نشد.');
       const alt = window.prompt('متن جایگزین تصویر (alt):', file.name) ?? '';
       const safeAttr = (raw: string) =>
@@ -180,7 +173,7 @@ export function RichTextEditor({
       }
       emit();
     } catch (error) {
-      setUploadError(error instanceof Error ? error.message : 'بارگذاری تصویر انجام نشد.');
+      setUploadError(errorMessage(error, 'بارگذاری تصویر انجام نشد.'));
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -309,7 +302,7 @@ export function RichTextEditor({
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/jpeg,image/png,image/webp,image/avif"
+            accept={IMAGE_ACCEPT}
             className="hidden"
             onChange={(event) => {
               const file = event.target.files?.[0];

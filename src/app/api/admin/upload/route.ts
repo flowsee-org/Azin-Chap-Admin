@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
-import path from 'node:path';
 import { NextRequest, NextResponse } from 'next/server';
 import { isSameOrigin, requireAdmin } from '@/lib/admin-auth';
 import { prisma } from '@/lib/prisma';
 import { BASE_PATH } from '@/lib/assets';
 
 export const runtime = 'nodejs';
+export const maxDuration = 60;
 
-const MAX_BYTES = 100 * 1024 * 1024;
+// Vercel Functions reject request bodies above ~4.5 MB, so keep uploads safely below that.
+const MAX_BYTES = 4 * 1024 * 1024;
 const MIME_EXTENSIONS: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
@@ -42,18 +42,29 @@ export async function POST(request: NextRequest) {
     const form = await request.formData();
     const file = form.get('file');
     if (!(file instanceof File)) return NextResponse.json({ error: 'فایلی انتخاب نشده است.' }, { status: 400 });
-    if (file.size <= 0 || file.size > MAX_BYTES) return NextResponse.json({ error: 'حداکثر حجم فایل ۱۰۰ مگابایت است.' }, { status: 413 });
+    if (file.size <= 0) return NextResponse.json({ error: 'فایل انتخاب‌شده خالی است.' }, { status: 400 });
+    if (file.size > MAX_BYTES) {
+      return NextResponse.json(
+        { error: 'حجم فایل بیش از ۴ مگابایت است. تصویر را کوچک‌تر کنید یا دوباره تلاش کنید تا به‌صورت خودکار فشرده شود.' },
+        { status: 413 },
+      );
+    }
 
     const extension = MIME_EXTENSIONS[file.type];
-    if (!extension) return NextResponse.json({ error: 'فرمت مجاز: JPG، PNG، WebP، AVIF، GIF، PDF، MP4 یا WebM.' }, { status: 415 });
+    if (!extension) {
+      return NextResponse.json({ error: 'فرمت مجاز: JPG، PNG، WebP، AVIF، GIF، PDF، MP4 یا WebM.' }, { status: 415 });
+    }
 
     const bytes = Buffer.from(await file.arrayBuffer());
+    if (bytes.length > MAX_BYTES) {
+      return NextResponse.json(
+        { error: 'حجم فایل بیش از ۴ مگابایت است. تصویر را کوچک‌تر کنید یا دوباره تلاش کنید تا به‌صورت خودکار فشرده شود.' },
+        { status: 413 },
+      );
+    }
     if (!hasValidSignature(file.type, bytes)) return NextResponse.json({ error: 'محتوای فایل با فرمت اعلام‌شده مطابقت ندارد.' }, { status: 415 });
 
     const filename = `${randomUUID()}.${extension}`;
-    const uploadDirectory = path.resolve(process.env.UPLOAD_DIR || path.join(process.cwd(), 'public', 'uploads'));
-    await mkdir(uploadDirectory, { recursive: true });
-    await writeFile(path.join(uploadDirectory, filename), bytes, { flag: 'wx' });
 
     // The panel runs on its own domain, while the public website renders these
     // media URLs inside articles and product cards. Persist an absolute URL so
@@ -64,24 +75,27 @@ export async function POST(request: NextRequest) {
     const origin = request.nextUrl.origin || (forwardedHost ? `${forwardedProto}://${forwardedHost}` : '');
     const publicOrigin = (process.env.CMS_PUBLIC_URL || process.env.ADMIN_PUBLIC_URL)?.replace(/\/$/, '') || origin;
 
+    // Store bytes in Postgres: serverless filesystems are read-only/ephemeral.
     const media = await prisma.media.create({
       data: {
         type: file.type.startsWith('video/') ? 'VIDEO' : file.type === 'application/pdf' ? 'DOCUMENT' : 'IMAGE',
-        storageProvider: 'local',
+        storageProvider: 'database',
         storageKey: filename,
         publicUrl: `${publicOrigin}${BASE_PATH}/api/media/${filename}`,
         originalName: file.name.slice(0, 255),
         mimeType: file.type,
-        fileSize: BigInt(file.size),
+        fileSize: BigInt(bytes.length),
         uploadedById: admin.id,
+        blob: { create: { data: new Uint8Array(bytes) } },
       },
       select: { id: true, publicUrl: true, originalName: true, mimeType: true, fileSize: true },
     });
 
-    return NextResponse.json({ media: { ...media, fileSize: String(media.fileSize ?? file.size) } }, { status: 201 });
+    return NextResponse.json({ media: { ...media, fileSize: String(media.fileSize ?? bytes.length) } }, { status: 201 });
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
     if (message === 'UNAUTHORIZED') return NextResponse.json({ error: 'برای ادامه وارد شوید.' }, { status: 401 });
-    return NextResponse.json({ error: 'بارگذاری تصویر انجام نشد.' }, { status: 500 });
+    console.error('[admin/upload] failed:', error);
+    return NextResponse.json({ error: 'بارگذاری فایل انجام نشد.' }, { status: 500 });
   }
 }

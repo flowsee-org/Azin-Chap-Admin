@@ -53,8 +53,8 @@ const STAT_DEFS: StatDef[] = [
 ];
 
 const QUICK_LINKS = [
-  { label: "محتوای سراسری سایت", description: "فوتر، هدر و عناصر مشترک همه صفحات", href: "/content/global", icon: Layers },
-  { label: "محتوای صفحه اصلی", description: "بخش‌های صفحه خانه", href: "/content/home", icon: FileStack },
+  { label: "محتوای سراسری سایت", description: "برند، لوگو، دکمه‌ها و لینک‌های مشترک همه صفحات", href: "/content/global/brand", icon: Layers },
+  { label: "محتوای صفحه اصلی", description: "بخش‌های صفحه خانه", href: "/content/home/hero", icon: FileStack },
   { label: "اطلاعات شرکت", description: "تماس، نشانی، ساعات کاری و آمار شرکت", href: "/company", icon: Building2 },
   { label: "کتابخانه رسانه", description: "تصاویر، اسناد و فایل‌های سایت", href: "/media", icon: ImageIcon },
   { label: "کاربران پنل", description: "حساب‌های مدیران و نقش‌های دسترسی", href: "/users", icon: Users },

@@ -21,7 +21,8 @@ function ContentTabs() {
   const { dirty, setDirty } = useContentDirty();
   const [pendingPath, setPendingPath] = useState<string | null>(null);
 
-  const segment = pathname?.split('/').filter(Boolean).pop();
+  const segments = pathname?.split('/').filter(Boolean) ?? [];
+  const segment = segments[0] === 'content' ? segments[1] : undefined;
   const activePage = CONTENT_PAGES.some((item) => item.page === segment)
     ? (segment as string)
     : CONTENT_PAGES[0].page;

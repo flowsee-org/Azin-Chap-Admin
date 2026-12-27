@@ -7,7 +7,8 @@ Admin panel for the Azin Chap Alborz website, built on the TailAdmin (Next.js) t
 - Quote inquiries: `/inquiries`
 - Products: `/products`
 - Articles: `/articles`
-- Site sections: `/sections`
+- Site content: `/content/global/brand` (each page and each section has its own tab + route under `/content/[page]/[section]`)
+- Media library: `/media`
 - Session check: `/api/admin/session`
 
 ## Local Development
@@ -33,4 +34,5 @@ The panel runs locally at http://localhost:3000.
 ## Deployment on Vercel
 
 - The build command automatically runs `prisma generate`, and `prisma migrate deploy` in the Vercel environment.
-- Uploaded files are stored under `public/uploads`; on Vercel this storage is ephemeral (the same limitation as the current panel). For production, uploads require object storage.
+- Uploaded files are stored in Postgres (`MediaBlob`, linked 1:1 to `Media`) and served from `/api/media/[filename]`, so uploads work on Vercel's read-only/ephemeral filesystem. Legacy files under `public/uploads` / `UPLOAD_DIR` are still served as a fallback.
+- The upload API caps each file at 4 MB (Vercel request-body limit); the admin UI automatically resizes/compresses large images (max 2400px, WebP/JPEG) before uploading.
