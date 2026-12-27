@@ -78,6 +78,7 @@ export function TextAreaField({
   rows = 4,
   placeholder,
   disabled,
+  onBlur,
 }: BaseFieldProps & {
   value: string;
   onChange: (value: string) => void;
@@ -85,6 +86,7 @@ export function TextAreaField({
   rows?: number;
   placeholder?: string;
   disabled?: boolean;
+  onBlur?: () => void;
 }) {
   const id = useId();
   return (
@@ -101,6 +103,7 @@ export function TextAreaField({
         rows={rows}
         value={value ?? ''}
         onChange={(event) => onChange(event.target.value)}
+        onBlur={onBlur}
         placeholder={placeholder}
         disabled={disabled}
         aria-invalid={Boolean(error)}

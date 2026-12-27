@@ -16,6 +16,7 @@ import {
  * Section tabs for one content page. Each section is a real nested route
  * (/content/[page]/[section]) so the tab bar stays mounted while switching
  * sections and unsaved changes can be guarded before leaving.
+ * Pages with a single section render no tab bar, matching the rest of the admin.
  */
 export function ContentSectionTabs({ page }: { page: string }) {
   const pathname = usePathname();
@@ -25,7 +26,7 @@ export function ContentSectionTabs({ page }: { page: string }) {
 
   const pageDef = getContentPage(page);
   const sections = getSectionsForPage(page);
-  if (!pageDef || sections.length === 0) return null;
+  if (!pageDef || sections.length <= 1) return null;
 
   const segments = pathname?.split('/').filter(Boolean) ?? [];
   const activeSlug =
@@ -40,7 +41,7 @@ export function ContentSectionTabs({ page }: { page: string }) {
 
   return (
     <>
-      <Card className="gap-0 p-0 sm:p-0!">
+      <Card className="p-4 sm:p-5">
         <Tabs
           value={activeSlug}
           onValueChange={(value) => {
@@ -57,7 +58,7 @@ export function ContentSectionTabs({ page }: { page: string }) {
           <TabsList
             variant="line"
             aria-label={`بخش‌های ${pageDef.titleFa}`}
-            className="flex-wrap gap-x-1 px-4"
+            className="flex-wrap"
           >
             {sections.map((section) => (
               <TabsTrigger
