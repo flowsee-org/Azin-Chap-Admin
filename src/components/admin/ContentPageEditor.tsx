@@ -3,19 +3,21 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
-  Code2,
-  Eye,
+  CheckCircle2,
+  ChevronDown,
+  ExternalLink,
   History,
+  Languages,
   LoaderCircle,
   RotateCcw,
   Save,
 } from 'lucide-react';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Switch } from '@/components/ui/switch';
 import { BASE_PATH } from '@/lib/assets';
 import { formatDateTimeFa } from '@/lib/admin-format';
+import { cn } from '@/utils';
 import { SECTION_FORM_CONFIGS } from '@/lib/content-section-forms';
 import { getContentPage, getSectionDef } from '@/lib/sections-registry';
 import { sectionIcon } from '@/lib/section-icons';
@@ -23,7 +25,6 @@ import { ContentSectionFields } from '@/components/admin/ContentSectionFields';
 import { SectionFieldEditor } from '@/components/admin/SectionFieldEditor';
 import { ConfirmDialog, EmptyBlock, LoadingBlock, Notice, PageHeader } from '@/components/admin/AdminKit';
 import { useContentDirty } from '@/components/admin/ContentDirtyContext';
-import { FormSection, SwitchField, TextAreaField } from '@/components/admin/FormFields';
 
 type Section = {
   id: string;
@@ -48,19 +49,20 @@ type Revision = {
   createdAt: string;
 };
 
-type EditorTab = 'fa' | 'en' | 'json';
-
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://azin-chap-newui.vercel.app';
 
-const HINT_KEYS = new Set([
-  'home.services',
-  'products.fallback',
-  'portfolio.page',
-  'blog.page',
-  'certifications.page',
-  'capabilities.page',
-  'home.timeline',
-]);
+/** Public-site page where this content is visible (verified against the live site nav). */
+const PUBLIC_PATHS: Record<string, string> = {
+  global: '/',
+  home: '/',
+  about: '/about',
+  products: '/products',
+  portfolio: '/',
+  blog: '/articles',
+  certifications: '/certifications',
+  capabilities: '/services',
+  contact: '/contact',
+};
 
 export function ContentPageEditor({ page, slug }: { page: string; slug: string }) {
   const pageDef = getContentPage(page);
@@ -69,27 +71,25 @@ export function ContentPageEditor({ page, slug }: { page: string; slug: string }
   const { setDirty } = useContentDirty();
   const [section, setSection] = useState<Section | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<EditorTab>('fa');
+  const [enOpen, setEnOpen] = useState(false);
   const [dataFa, setDataFa] = useState<Record<string, unknown>>({});
   const [dataEn, setDataEn] = useState<Record<string, unknown>>({});
   const [active, setActive] = useState(true);
-  const [rawFa, setRawFa] = useState('');
-  const [rawEn, setRawEn] = useState('');
-  const [rawError, setRawError] = useState('');
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [revisions, setRevisions] = useState<Revision[]>([]);
   const [loadingRevisions, setLoadingRevisions] = useState(false);
   const [pendingRestore, setPendingRestore] = useState<Revision | null>(null);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
 
   const applySection = useCallback((next: Section) => {
     setSection(next);
     setDataFa(next.dataFa || {});
     setDataEn(next.dataEn || {});
     setActive(next.active);
-    setTab('fa');
-    setRawError('');
+    setEnOpen(false);
     setNotice('');
     setError('');
   }, []);
@@ -166,37 +166,6 @@ export function ContentPageEditor({ page, slug }: { page: string; slug: string }
     return () => window.removeEventListener('beforeunload', handler);
   }, [isDirty]);
 
-  const changeTab = (value: EditorTab) => {
-    if (value === 'json') {
-      setRawFa(JSON.stringify(dataFa, null, 2));
-      setRawEn(JSON.stringify(dataEn, null, 2));
-      setRawError('');
-    }
-    setTab(value);
-  };
-
-  const applyRaw = () => {
-    try {
-      const parsedFa = JSON.parse(rawFa);
-      const parsedEn = JSON.parse(rawEn);
-      if (!parsedFa || typeof parsedFa !== 'object' || Array.isArray(parsedFa)) throw new Error('محتوای فارسی باید یک شیء JSON باشد.');
-      if (!parsedEn || typeof parsedEn !== 'object' || Array.isArray(parsedEn)) throw new Error('محتوای انگلیسی باید یک شیء JSON باشد.');
-      setDataFa(parsedFa);
-      setDataEn(parsedEn);
-      setRawError('');
-      setTab('fa');
-      setNotice('تغییرات JSON اعمال شد؛ برای ثبت نهایی دکمه ذخیره را بزنید.');
-    } catch (parseError) {
-      setRawError(
-        parseError instanceof SyntaxError
-          ? 'ساختار JSON نامعتبر است. ویرایش را بررسی و دوباره تلاش کنید.'
-          : parseError instanceof Error
-            ? parseError.message
-            : 'ساختار JSON نامعتبر است.',
-      );
-    }
-  };
-
   const save = async (event?: FormEvent) => {
     event?.preventDefault();
     if (!section) return;
@@ -204,20 +173,10 @@ export function ContentPageEditor({ page, slug }: { page: string; slug: string }
     setError('');
     setNotice('');
     try {
-      let payloadFa = dataFa;
-      let payloadEn = dataEn;
-      if (tab === 'json') {
-        try {
-          payloadFa = JSON.parse(rawFa);
-          payloadEn = JSON.parse(rawEn);
-        } catch {
-          throw new Error('ساختار JSON نامعتبر است. اصلاح کنید یا از حالت JSON خارج شوید.');
-        }
-      }
       const response = await fetch(`${BASE_PATH}/api/admin/sections`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key: section.key, dataFa: payloadFa, dataEn: payloadEn, active }),
+        body: JSON.stringify({ key: section.key, dataFa, dataEn, active }),
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload?.error || 'ذخیره محتوا انجام نشد.');
@@ -226,8 +185,7 @@ export function ContentPageEditor({ page, slug }: { page: string; slug: string }
       setDataFa(updated.dataFa || {});
       setDataEn(updated.dataEn || {});
       setActive(updated.active);
-      if (tab === 'json') setTab('fa');
-      setNotice('تغییرات این بخش ذخیره شد و در وب‌سایت عمومی اعمال می‌شود.');
+      setNotice('تغییرات ذخیره شد و در وب‌سایت دیده می‌شود. اگر راضی نبودید، از «تاریخچه نسخه‌ها» در پایین صفحه می‌توانید برگردید.');
       void loadRevisions(section.key);
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'ذخیره محتوا انجام نشد.');
@@ -236,7 +194,11 @@ export function ContentPageEditor({ page, slug }: { page: string; slug: string }
     }
   };
 
-  const resetFromServer = () => {
+  const requestReset = () => {
+    if (isDirty) {
+      setResetConfirmOpen(true);
+      return;
+    }
     void load();
   };
 
@@ -262,7 +224,7 @@ export function ContentPageEditor({ page, slug }: { page: string; slug: string }
       setDataFa(updated.dataFa || {});
       setDataEn(updated.dataEn || {});
       setActive(updated.active);
-      setTab('fa');
+      setEnOpen(false);
       setPendingRestore(null);
       setNotice('نسخه انتخابی با موفقیت بازگردانی شد.');
       void loadRevisions(section.key);
@@ -281,51 +243,15 @@ export function ContentPageEditor({ page, slug }: { page: string; slug: string }
     );
   }
 
-  const headerActions = (
-    <>
-      {isDirty ? (
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400">
-          <span className="size-2 rounded-full bg-amber-500" />
-          تغییرات ذخیره‌نشده
-        </span>
-      ) : null}
-      <Button
-        type="button"
-        variant="outline"
-        onClick={() => window.open(SITE_URL, '_blank', 'noopener,noreferrer')}
-      >
-        <Eye /> مشاهده وب‌سایت
-      </Button>
-      <Button type="button" variant="outline" disabled={saving || loading} onClick={resetFromServer}>
-        <RotateCcw /> بازنشانی از سرور
-      </Button>
-      <Button type="button" disabled={saving || loading || !section} onClick={() => void save()}>
-        <Save /> {saving ? 'در حال ذخیره…' : 'ذخیره تغییرات'}
-      </Button>
-    </>
-  );
-
   const formConfig = SECTION_FORM_CONFIGS[def.key];
+  const hasEnglishCopy = Boolean(
+    formConfig?.some((sectionDef) =>
+      sectionDef.fields.some(
+        (field) => field.kind !== 'image' && field.kind !== 'images' && field.kind !== 'boolean',
+      ),
+    ),
+  );
   const hasContent = Boolean(section) && !loading;
-  const visibilityCard = section ? (
-    <Card className="p-5">
-      <FormSection title="تنظیمات نمایش" description="مشخص کنید این بخش در وب‌سایت عمومی نمایش داده شود یا خیر.">
-        <SwitchField
-          label="نمایش این بخش در وب‌سایت"
-          description="با غیرفعال کردن، این بخش در وب‌سایت عمومی نمایش داده نمی‌شود."
-          checked={active}
-          onChange={setActive}
-        />
-        {HINT_KEYS.has(section.key) ? (
-          <Alert variant="warning">
-            <AlertDescription className="text-xs leading-6">
-              عنوان و متن‌های این بخش از همین صفحه مدیریت می‌شوند؛ کارت‌ها و آیتم‌های تخصصی (خدمات، نمونه‌کارها، گواهینامه‌ها، دستگاه‌ها، محصولات و مقالات) از منوی مربوط به همان بخش قابل مدیریت هستند.
-            </AlertDescription>
-          </Alert>
-        ) : null}
-      </FormSection>
-    </Card>
-  ) : null;
 
   return (
     <div className="space-y-6">
@@ -333,8 +259,35 @@ export function ContentPageEditor({ page, slug }: { page: string; slug: string }
         title={def.labelFa}
         description={def.descriptionFa}
         icon={<SectionIcon className="size-6" />}
-        actions={headerActions}
+        actions={
+          <a
+            href={`${SITE_URL}${PUBLIC_PATHS[page] || '/'}`}
+            target="_blank"
+            rel="noreferrer"
+            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+          >
+            مشاهده در سایت <ExternalLink className="size-3.5" />
+          </a>
+        }
       />
+
+      {hasContent ? (
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-gray-200 bg-gray-50/70 px-4 py-3 text-xs leading-6 text-gray-600 dark:border-gray-800 dark:bg-white/3 dark:text-gray-300">
+          <span className="flex items-center gap-1.5">
+            <span className="grid size-5 place-items-center rounded-full bg-brand-500 text-[11px] font-bold text-white">۱</span>
+            متن یا تصویر را تغییر دهید
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="grid size-5 place-items-center rounded-full bg-brand-500 text-[11px] font-bold text-white">۲</span>
+            پایین صفحه «ذخیره تغییرات» را بزنید
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="grid size-5 place-items-center rounded-full bg-brand-500 text-[11px] font-bold text-white">۳</span>
+            تغییر را در سایت ببینید
+          </span>
+          <span className="text-gray-400 dark:text-gray-500">نسخه قبلی خودکار ذخیره می‌شود و قابل برگشت است.</span>
+        </div>
+      ) : null}
 
       {notice ? <Notice type="success" onClose={() => setNotice('')}>{notice}</Notice> : null}
       {error ? <Notice type="error" onClose={() => setError('')}>{error}</Notice> : null}
@@ -350,7 +303,7 @@ export function ContentPageEditor({ page, slug }: { page: string; slug: string }
             title="محتوای این بخش در پایگاه داده پیدا نشد."
             description="ممکن است این بخش هنوز مقداردهی اولیه نشده باشد."
             action={
-              <Button type="button" variant="outline" size="sm" onClick={resetFromServer}>
+              <Button type="button" variant="outline" size="sm" onClick={() => void load()}>
                 <RotateCcw /> تلاش مجدد
               </Button>
             }
@@ -359,125 +312,197 @@ export function ContentPageEditor({ page, slug }: { page: string; slug: string }
       ) : (
         <>
           <form onSubmit={(event) => void save(event)} className="space-y-5">
-            <Tabs value={tab} onValueChange={(value) => changeTab(value as EditorTab)} className="w-full">
+            <div className="w-full space-y-5">
               <Card className="p-4 sm:p-5">
-                <TabsList variant="line" className="flex-wrap">
-                  <TabsTrigger value="fa">نسخه فارسی</TabsTrigger>
-                  <TabsTrigger value="en">نسخه انگلیسی</TabsTrigger>
-                  <TabsTrigger value="json">
-                    <Code2 className="size-4" /> ویرایش JSON
-                  </TabsTrigger>
-                </TabsList>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  {hasEnglishCopy ? (
+                    <p className="text-xs leading-6 text-gray-500 dark:text-gray-400">
+                      زبان اصلی سایت فارسی است. متن‌های انگلیسی (اختیاری) در یک بخش جدا در پایین فرم قرار دارد.
+                    </p>
+                  ) : (
+                    <p className="text-xs leading-6 text-gray-500 dark:text-gray-400">
+                      این بخش فقط تصویر دارد و در هر دو زبان یکسان نمایش داده می‌شود.
+                    </p>
+                  )}
+                  <label
+                    htmlFor="content-active-switch"
+                    className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-gray-200 px-3.5 py-2 text-xs font-medium text-gray-600 sm:justify-start dark:border-gray-800 dark:text-gray-300"
+                  >
+                    <span className="leading-5">
+                      <span className="block">نمایش این بخش در سایت</span>
+                      <span className="block text-[11px] font-normal text-gray-400 dark:text-gray-500">
+                        {active ? 'فعال — در سایت دیده می‌شود' : 'غیرفعال — از سایت مخفی می‌شود'}
+                      </span>
+                    </span>
+                    <Switch id="content-active-switch" checked={active} onCheckedChange={setActive} />
+                  </label>
+                </div>
               </Card>
 
-              <div className="mt-5 space-y-5">
-                {visibilityCard}
-
-                <TabsContent value="fa" className="space-y-5">
-                  {formConfig && formConfig.length > 0 ? (
-                    <ContentSectionFields sections={formConfig} value={dataFa} onChange={setDataFa} lang="fa" />
-                  ) : (
-                    <Card className="p-5">
-                      <SectionFieldEditor value={dataFa} onChange={setDataFa} siteUrl={SITE_URL} richTextDir="rtl" />
-                    </Card>
-                  )}
-                </TabsContent>
-
-                <TabsContent value="en" dir="ltr" className="space-y-5 font-en">
-                  {formConfig && formConfig.length > 0 ? (
-                    <ContentSectionFields sections={formConfig} value={dataEn} onChange={setDataEn} lang="en" />
-                  ) : (
-                    <Card className="p-5">
-                      <SectionFieldEditor value={dataEn} onChange={setDataEn} siteUrl={SITE_URL} richTextDir="ltr" />
-                    </Card>
-                  )}
-                </TabsContent>
-
-                <TabsContent value="json" className="space-y-5">
+              <div className="space-y-5">
+                {formConfig && formConfig.length > 0 ? (
+                  <ContentSectionFields sections={formConfig} value={dataFa} onChange={setDataFa} lang="fa" />
+                ) : (
                   <Card className="p-5">
-                    <FormSection title="ویرایش JSON" description="ساختار خام محتوای این بخش را می‌توانید مستقیماً ویرایش کنید؛ پس از اعمال، برای ثبت نهایی دکمه ذخیره را بزنید.">
-                      {rawError ? <Notice type="error">{rawError}</Notice> : null}
-                      <TextAreaField
-                        label="JSON فارسی"
-                        dir="ltr"
-                        rows={14}
-                        className="font-mono"
-                        value={rawFa}
-                        onChange={setRawFa}
-                      />
-                      <TextAreaField
-                        label="JSON انگلیسی"
-                        dir="ltr"
-                        rows={14}
-                        className="font-mono"
-                        value={rawEn}
-                        onChange={setRawEn}
-                      />
-                      <Button type="button" variant="outline" size="sm" onClick={applyRaw}>
-                        اعمال تغییرات JSON
-                      </Button>
-                    </FormSection>
+                    <SectionFieldEditor value={dataFa} onChange={setDataFa} siteUrl={SITE_URL} richTextDir="rtl" />
                   </Card>
-                </TabsContent>
+                )}
               </div>
-            </Tabs>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <Button type="submit" disabled={saving}>
-                <Save /> {saving ? 'در حال ذخیره…' : 'ذخیره تغییرات'}
-              </Button>
-              <Button type="button" variant="outline" disabled={saving || loading} onClick={resetFromServer}>
-                <RotateCcw /> بازنشانی از سرور
-              </Button>
+              {hasEnglishCopy ? (
+                <Card className="overflow-hidden p-0 sm:p-0!">
+                  <button
+                    type="button"
+                    onClick={() => setEnOpen((open) => !open)}
+                    aria-expanded={enOpen}
+                    className="flex w-full items-center justify-between gap-3 px-5 py-4 text-start"
+                  >
+                    <span className="flex items-center gap-2 text-sm font-semibold text-gray-800 dark:text-white/90">
+                      <Languages className="size-4 text-gray-500" />
+                      متن‌های انگلیسی سایت (اختیاری)
+                      <span className="text-[11px] font-normal text-gray-400">
+                        فقط اگر نسخه انگلیسی سایت را هم تغییر می‌دهید
+                      </span>
+                    </span>
+                    <ChevronDown
+                      className={cn('size-4 text-gray-400 transition-transform', enOpen ? 'rotate-180' : '')}
+                    />
+                  </button>
+                  {enOpen ? (
+                    <div dir="ltr" className="space-y-5 border-t border-gray-200 p-5 font-en dark:border-gray-800">
+                      <div
+                        dir="rtl"
+                        className="rounded-xl border border-gray-200 bg-gray-50/70 px-4 py-3 text-xs leading-6 text-gray-500 dark:border-gray-800 dark:bg-white/3 dark:text-gray-400"
+                      >
+                        اینجا فقط متن انگلیسی سایت است. تصاویر همان تصاویر نسخه فارسی‌اند و نیازی به تغییرشان
+                        نیست. اگر متن انگلیسی را تغییر نمی‌دهید، همین بخش را بسته بگذارید.
+                      </div>
+                      {formConfig && formConfig.length > 0 ? (
+                        <ContentSectionFields sections={formConfig} value={dataEn} onChange={setDataEn} lang="en" />
+                      ) : (
+                        <Card className="p-5">
+                          <SectionFieldEditor value={dataEn} onChange={setDataEn} siteUrl={SITE_URL} richTextDir="ltr" />
+                        </Card>
+                      )}
+                    </div>
+                  ) : null}
+                </Card>
+              ) : null}
+            </div>
+
+            <div className="sticky bottom-4 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white/95 px-4 py-3 shadow-theme-md backdrop-blur dark:border-gray-800 dark:bg-[#1E2635]/95">
+              <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                {isDirty ? (
+                  <>
+                    <span className="size-2 rounded-full bg-amber-500" />
+                    تغییرات ذخیره‌نشده دارید.
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="size-4 text-emerald-500" />
+                    همه تغییرات ذخیره شده است.
+                  </>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button type="button" variant="outline" disabled={saving || !isDirty} onClick={requestReset}>
+                  <RotateCcw /> لغو تغییرات
+                </Button>
+                <Button type="submit" disabled={saving || !isDirty}>
+                  <Save /> {saving ? 'در حال ذخیره…' : 'ذخیره تغییرات'}
+                </Button>
+              </div>
             </div>
           </form>
 
-          <Card className="p-5">
-            <FormSection
-              title="تاریخچه نسخه‌ها"
-              description="نسخه‌های قبلی این بخش ذخیره می‌شوند و در صورت نیاز می‌توانید آن‌ها را بازگردانی کنید."
+          <Card className="overflow-hidden p-0 sm:p-0!">
+            <button
+              type="button"
+              onClick={() => setHistoryOpen((open) => !open)}
+              aria-expanded={historyOpen}
+              className="flex w-full items-center justify-between gap-3 px-5 py-4 text-start"
             >
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="flex items-center gap-2 text-sm font-semibold text-gray-800 dark:text-white/90">
-                  <History className="size-4 text-gray-500" /> نسخه‌های ثبت‌شده
-                </h3>
-                {loadingRevisions ? <LoaderCircle className="size-4 animate-spin text-brand-500" /> : null}
-              </div>
-              {revisions.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-gray-300 px-3 py-5 text-center text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400">
-                  هنوز نسخه‌ای برای این بخش ثبت نشده است.
+              <span className="flex items-center gap-2 text-sm font-semibold text-gray-800 dark:text-white/90">
+                <History className="size-4 text-gray-500" />
+                تاریخچه نسخه‌ها
+                <span className="text-[11px] font-normal text-gray-400">برای برگرداندن نسخه قبلی</span>
+                <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-500 dark:bg-white/5 dark:text-gray-400">
+                  {loadingRevisions ? '…' : formatCount(revisions.length)}
+                </span>
+              </span>
+              <ChevronDown
+                className={cn('size-4 text-gray-400 transition-transform', historyOpen ? 'rotate-180' : '')}
+              />
+            </button>
+            {historyOpen ? (
+              <div className="border-t border-gray-200 p-5 dark:border-gray-800">
+                <p className="mb-3 text-xs leading-6 text-gray-500 dark:text-gray-400">
+                  نسخه‌های قبلی این بخش ذخیره می‌شوند و در صورت نیاز می‌توانید آن‌ها را بازگردانی کنید.
                 </p>
-              ) : (
-                <div className="space-y-2">
-                  {revisions.slice(0, 8).map((revision) => (
-                    <div key={revision.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 px-3 py-2.5 dark:border-gray-800">
-                      <div className="min-w-0">
-                        <p className="text-xs font-medium text-gray-700 dark:text-gray-200">
-                          {revision.action === 'SEED' ? 'نسخه اولیه سایت' : revision.action === 'RESTORE' ? 'بازگردانی نسخه' : 'ذخیره ویرایش'}
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-gray-400">{formatDateTimeFa(revision.createdAt)}</p>
-                      </div>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        onClick={() => setPendingRestore(revision)}
-                        disabled={saving}
+                {loadingRevisions ? (
+                  <div className="flex justify-center py-4">
+                    <LoaderCircle className="size-5 animate-spin text-brand-500" />
+                  </div>
+                ) : revisions.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-gray-300 px-3 py-5 text-center text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400">
+                    هنوز نسخه‌ای برای این بخش ثبت نشده است.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {revisions.slice(0, 6).map((revision) => (
+                      <div
+                        key={revision.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 px-3 py-2.5 dark:border-gray-800"
                       >
-                        <RotateCcw /> بازگردانی
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </FormSection>
+                        <div className="min-w-0">
+                          <p className="text-xs font-medium text-gray-700 dark:text-gray-200">
+                            {revision.action === 'SEED'
+                              ? 'نسخه اولیه سایت'
+                              : revision.action === 'RESTORE'
+                                ? 'بازگردانی نسخه'
+                                : 'ذخیره ویرایش'}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-gray-400">{formatDateTimeFa(revision.createdAt)}</p>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          onClick={() => setPendingRestore(revision)}
+                          disabled={saving}
+                        >
+                          <RotateCcw /> بازگردانی
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : null}
           </Card>
         </>
       )}
 
       <ConfirmDialog
+        open={resetConfirmOpen}
+        onOpenChange={(open) => {
+          if (!open) setResetConfirmOpen(false);
+        }}
+        title="لغو تغییرات ذخیره‌نشده؟"
+        description="همه تغییراتی که در این صفحه داده‌اید و هنوز ذخیره نکرده‌اید از بین می‌رود و متن ذخیره‌شده سایت برمی‌گردد. تغییری در سایت ایجاد نمی‌شود."
+        confirmLabel="لغو تغییرات"
+        loading={loading}
+        onConfirm={() => {
+          setResetConfirmOpen(false);
+          void load();
+        }}
+      />
+
+      <ConfirmDialog
         open={Boolean(pendingRestore)}
-        onOpenChange={(open) => { if (!open) setPendingRestore(null); }}
+        onOpenChange={(open) => {
+          if (!open) setPendingRestore(null);
+        }}
         title="بازگردانی این نسخه؟"
         description="محتوای فعلی این بخش با نسخه انتخابی جایگزین می‌شود. نسخه فعلی در تاریخچه باقی می‌ماند."
         confirmLabel="بازگردانی"
@@ -486,4 +511,8 @@ export function ContentPageEditor({ page, slug }: { page: string; slug: string }
       />
     </div>
   );
+}
+
+function formatCount(value: number): string {
+  return value.toLocaleString('fa-IR');
 }

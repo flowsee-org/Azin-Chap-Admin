@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { listSections, mapSection } from '@/lib/public-data';
+import { SECTION_DEF_MAP } from '@/lib/sections-registry';
 import { APPROVED_PRODUCT_CATEGORY_SLUGS, PRODUCT_CATEGORY_MIGRATION, slugifyProductCategory } from '@/lib/product-taxonomy';
 import { corsHeaders, optionsResponse } from '@/lib/cms-http';
 
@@ -100,6 +102,15 @@ export async function GET(request: NextRequest) {
         logoUrl: item.logo?.publicUrl ?? '',
         websiteUrl: item.websiteUrl ?? '',
       })) });
+    }
+
+    if (type === 'sections') {
+      const page = request.nextUrl.searchParams.get('page');
+      const sections = await listSections();
+      const filtered = page
+        ? sections.filter((section) => (SECTION_DEF_MAP[section.key]?.page ?? section.page) === page)
+        : sections;
+      return jsonCors(request, { items: filtered.map((section) => mapSection(section as never)) });
     }
 
     return jsonCors(request, { error: 'نوع محتوا نامعتبر است.' }, { status: 400 });

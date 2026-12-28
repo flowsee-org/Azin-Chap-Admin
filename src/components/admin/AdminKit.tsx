@@ -241,6 +241,7 @@ export function FormDialog({
           className="contents"
           onSubmit={(event) => {
             event.preventDefault();
+            event.stopPropagation();
             void onSubmit();
           }}
         >

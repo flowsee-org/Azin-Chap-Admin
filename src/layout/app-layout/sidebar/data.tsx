@@ -27,10 +27,11 @@ export const navItems: NavItem[] = [
     icon: <Layers className="size-6" />,
     key: "content",
     subItems: [
+      { key: "contentOverview", path: "/content" },
       { key: "contentGlobal", path: "/content/global/brand" },
       { key: "contentHome", path: "/content/home/hero" },
       { key: "contentAbout", path: "/content/about/page" },
-      { key: "contentProducts", path: "/content/products/categories" },
+      { key: "contentProducts", path: "/content/products/fallback" },
       { key: "contentPortfolio", path: "/content/portfolio/page" },
       { key: "contentBlog", path: "/content/blog/page" },
       { key: "contentCertifications", path: "/content/certifications/page" },
