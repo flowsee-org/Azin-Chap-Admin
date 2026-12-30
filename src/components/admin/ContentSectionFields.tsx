@@ -281,6 +281,13 @@ function PairListField({
   );
 }
 
+function resolveFieldDefault(field: ContentFieldDef, lang: 'fa' | 'en'): unknown {
+  const fallback = field.defaultValue;
+  if (fallback === undefined) return undefined;
+  if (typeof fallback === 'object' && fallback !== null) return fallback[lang];
+  return fallback;
+}
+
 function FieldRenderer({
   field,
   value,
@@ -293,7 +300,11 @@ function FieldRenderer({
   lang: 'fa' | 'en';
 }) {
   const kind = field.kind || 'text';
-  const current = getPath(value, field.name);
+  const rawCurrent = getPath(value, field.name);
+  const fallback = resolveFieldDefault(field, lang);
+  const useFallback =
+    fallback !== undefined && (rawCurrent === undefined || rawCurrent === null || rawCurrent === '');
+  const current = useFallback ? fallback : rawCurrent;
   const update = (next: unknown) => onChange(setPath(value, field.name, next));
   const full = field.full ?? ['textarea', 'richtext', 'images', 'lines', 'pairs', 'list'].includes(kind);
   const inputDir = field.dir || (lang === 'en' ? 'ltr' : undefined);

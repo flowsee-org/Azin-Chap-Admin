@@ -28,6 +28,8 @@ export type ContentFieldDef = {
   hint?: string;
   rows?: number;
   full?: boolean;
+  /** Fallback shown when the section record has no value for this key yet. */
+  defaultValue?: string | number | { fa: string | number; en: string | number };
   /** Labels used by the `pairs` field kind. */
   itemLabel?: string;
   addLabel?: string;
@@ -62,17 +64,143 @@ export const SECTION_FORM_CONFIGS: Record<string, ContentFormSectionDef[]> = {
       ],
     },
     {
-      title: 'اطلاعات تماس نمایشی',
-      description: 'آدرس، ایمیل و ساعت کاری صفحه تماس از بخش «تماس و پشتیبانی» مدیریت می‌شود.',
+      title: 'اطلاعات تماس و راه‌های ارتباطی',
+      description:
+        'ایمیل، تلفن‌ها، فاکس، موبایل کارشناسان فروش، واتساپ و موقعیت نقشه که در هدر، فوتر، دکمه‌های شناور، بخش تماس صفحه اصلی و صفحه تماس نمایش داده می‌شوند.',
+      fields: [
+        {
+          name: 'contactInfo.email',
+          label: 'ایمیل سایت',
+          dir: 'ltr',
+          placeholder: 'info@azinchap.ir',
+          defaultValue: 'info@azinchap.ir',
+        },
+        {
+          name: 'contactInfo.factoryPhoneLabel',
+          label: 'برچسب تلفن کارخانه',
+          defaultValue: { fa: 'تلفن کارخانه', en: 'Factory phone' },
+        },
+        {
+          name: 'contactInfo.factoryPhoneDisplay',
+          label: 'شماره نمایشی تلفن کارخانه',
+          defaultValue: { fa: '۰۲۸-۳۲۸۴۸۱۶۴-۷', en: '+98 28 3284 8164-7' },
+        },
+        {
+          name: 'contactInfo.factoryTel',
+          label: 'لینک تماس تلفن کارخانه',
+          dir: 'ltr',
+          placeholder: 'tel:+982832848164',
+          hint: 'برای تماس مستقیم؛ با tel: شروع شود.',
+          defaultValue: 'tel:+982832848164',
+        },
+        {
+          name: 'contactInfo.factoryFaxLabel',
+          label: 'برچسب فاکس',
+          defaultValue: { fa: 'فاکس کارخانه', en: 'Factory fax' },
+        },
+        {
+          name: 'contactInfo.factoryFaxDisplay',
+          label: 'شماره نمایشی فاکس',
+          defaultValue: { fa: '۰۲۸-۳۲۸۴۸۱۶۷', en: '+98 28 3284 8167' },
+        },
+        {
+          name: 'contactInfo.tehranPhoneLabel',
+          label: 'برچسب دفتر تهران',
+          defaultValue: { fa: 'دفتر تهران', en: 'Tehran office' },
+        },
+        {
+          name: 'contactInfo.tehranPhoneDisplay',
+          label: 'شماره نمایشی دفتر تهران',
+          defaultValue: { fa: '۰۲۱-۶۶۰۱۶۹۴۴', en: '+98 21 6601 6944' },
+        },
+        {
+          name: 'contactInfo.tehranTel',
+          label: 'لینک تماس دفتر تهران',
+          dir: 'ltr',
+          placeholder: 'tel:+982166016944',
+          hint: 'برای تماس مستقیم؛ با tel: شروع شود.',
+          defaultValue: 'tel:+982166016944',
+        },
+        {
+          name: 'contactInfo.salesLabel',
+          label: 'برچسب کارشناس فروش',
+          defaultValue: { fa: 'کارشناس فروش', en: 'Sales expert' },
+        },
+        {
+          name: 'contactInfo.salesMobile1Display',
+          label: 'شماره نمایشی موبایل کارشناس ۱',
+          defaultValue: { fa: '۰۹۱۰۷۵۱۳۰۰۴', en: '+98 910 751 3004' },
+        },
+        {
+          name: 'contactInfo.mobileTel1',
+          label: 'لینک تماس موبایل کارشناس ۱',
+          dir: 'ltr',
+          placeholder: 'tel:+989107513004',
+          defaultValue: 'tel:+989107513004',
+        },
+        {
+          name: 'contactInfo.salesMobile2Display',
+          label: 'شماره نمایشی موبایل کارشناس ۲',
+          defaultValue: { fa: '۰۹۱۰۷۵۱۲۰۰۵', en: '+98 910 751 2005' },
+        },
+        {
+          name: 'contactInfo.mobileTel2',
+          label: 'لینک تماس موبایل کارشناس ۲',
+          dir: 'ltr',
+          placeholder: 'tel:+989107512005',
+          defaultValue: 'tel:+989107512005',
+        },
+        {
+          name: 'contactInfo.whatsappLabel',
+          label: 'برچسب واتساپ',
+          defaultValue: { fa: 'واتساپ', en: 'WhatsApp' },
+        },
+        {
+          name: 'contactInfo.whatsappDisplay',
+          label: 'شماره نمایشی واتساپ',
+          defaultValue: { fa: '۰۹۱۰۷۵۱۳۰۰۴', en: '+98 910 751 3004' },
+        },
+        {
+          name: 'contactInfo.whatsapp',
+          label: 'لینک واتساپ',
+          dir: 'ltr',
+          placeholder: 'https://wa.me/989107513004',
+          defaultValue: 'https://wa.me/989107513004',
+        },
+        {
+          name: 'contactInfo.mapTitle',
+          label: 'عنوان موقعیت روی نقشه',
+          full: true,
+          defaultValue: {
+            fa: 'موقعیت کارخانه: شهرک صنعتی کاسپین ۱، میدان دهخدا، خیابان نهم',
+            en: 'Factory location: Caspian Industrial City 1, Dehkhoda Sq., 9th St., Qazvin',
+          },
+        },
+        {
+          name: 'contactInfo.mapLatitude',
+          label: 'عرض جغرافیایی کارخانه',
+          kind: 'number',
+          dir: 'ltr',
+          hint: 'مثلاً 36.1942247 — با تغییر آن، نقشه و لینک‌های گوگل‌مپ، بلد و نشان به‌روز می‌شوند.',
+          defaultValue: 36.1942247,
+        },
+        {
+          name: 'contactInfo.mapLongitude',
+          label: 'طول جغرافیایی کارخانه',
+          kind: 'number',
+          dir: 'ltr',
+          hint: 'مثلاً 50.2802217',
+          defaultValue: 50.2802217,
+        },
+      ],
       info: [
         {
-          title: 'برای تغییر آدرس، ایمیل یا ساعت کاری',
-          description: 'به بخش «محتوای تماس و پشتیبانی» بروید. شماره‌های تلفن و واتساپ در تنظیمات ثابت سایت نگهداری می‌شوند.',
+          title: 'آدرس کارخانه و ساعات پاسخگویی',
+          description: 'آدرس و ساعت کاری در بخش «محتوای تماس و پشتیبانی» ویرایش می‌شوند.',
           href: '/content/contact/page',
           linkLabel: 'رفتن به محتوای تماس',
         },
       ],
-      fields: [],
     },
   ],
 
@@ -465,12 +593,21 @@ export const SECTION_FORM_CONFIGS: Record<string, ContentFormSectionDef[]> = {
     },
     {
       title: 'اطلاعات تماس نمایشی',
-      description: 'آدرس، ایمیل و ساعت کاری صفحه تماس. شماره‌های تلفن در تنظیمات ثابت سایت نگهداری می‌شوند.',
+      description:
+        'آدرس، برچسب‌ها و ساعت کاری صفحه تماس و بخش تماس صفحه اصلی. ایمیل، تلفن‌ها، واتساپ و نقشه از بخش «اطلاعات تماس» قابل ویرایش است.',
+      info: [
+        {
+          title: 'ایمیل، شماره‌های تماس، واتساپ و موقعیت نقشه',
+          description: 'این موارد یک‌جا در بخش «اطلاعات تماس و راه‌های ارتباطی» در برند و تنظیمات کلی تغییر می‌کنند.',
+          href: '/content/global/brand',
+          linkLabel: 'رفتن به اطلاعات تماس',
+        },
+      ],
       fields: [
         { name: 'contact.addressLabel', label: 'برچسب آدرس' },
         { name: 'contact.addressValue', label: 'آدرس', kind: 'textarea', rows: 2 },
+        { name: 'contact.phoneLabel', label: 'برچسب شماره‌های تماس' },
         { name: 'contact.emailLabel', label: 'برچسب ایمیل' },
-        { name: 'contact.emailValue', label: 'ایمیل', dir: 'ltr' },
         { name: 'contact.hoursLabel', label: 'برچسب ساعات پاسخگویی' },
         { name: 'contact.hoursValue', label: 'ساعات پاسخگویی', kind: 'textarea', rows: 2 },
       ],

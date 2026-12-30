@@ -12,7 +12,7 @@ import { CONTENT_PAGES, getSectionsForPage } from '@/lib/sections-registry';
 
 /** Everyday words a non-technical admin might type instead of page titles. */
 const PAGE_KEYWORDS: Record<string, string> = {
-  global: 'لوگو نام برند دکمه استعلام قیمت سربرگ هدر فوتر',
+  global: 'لوگو نام برند دکمه استعلام قیمت سربرگ هدر فوتر تلفن شماره واتساپ ایمیل نقشه تماس',
   home: 'بنر عنوان اصلی صفحه اول اسلاید تصویر بزرگ',
   about: 'داستان شرکت آمار ماموریت چشم انداز ارزش ها کارخانه معرفی',
   products: 'کاتالوگ پاکت رول فهرست محصولات عنوان صفحه محصولات',
